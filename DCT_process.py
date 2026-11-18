@@ -42,8 +42,6 @@ class DCT_process:
 
         return values
 
-    def in
-
 def main():
 
     test = DCT_process()
