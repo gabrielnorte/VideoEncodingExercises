@@ -31,3 +31,17 @@ class ColorTranslator:
 
         self.img_path = output_path
         self.img_color = "rgb24"
+
+    def resize(self, output_path, new_width, new_height):
+        size = f"{new_width}x{new_height}"
+        (
+            ffmpeg
+            .input(self.img_path, pix_fmt=self.img_color, s=size, format=self.format)
+            .filter("scale", new_width, new_height)
+            .output(output_path, pix_fmt=self.img_color, frames=1, f=self.format)
+            .overwrite_output()
+            .run()
+        )
+        self.img_path = output_path
+        self.width = new_width
+        self.height = new_height
