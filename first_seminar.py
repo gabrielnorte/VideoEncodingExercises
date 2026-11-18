@@ -1,4 +1,5 @@
 import ffmpeg
+import scipy
 
 class ColorTranslator:
     def __init__(self, img_path, width, height, format="rawvideo", img_color="rgb24"):
@@ -50,7 +51,18 @@ class ColorTranslator:
         self.height = new_height
 
 class DCTTranslator:
-    def __init__(self, img_path, width, height):
-        self.img_path = str(img_path)
-        self.width = width
-        self.height = height
+    def __init__(self, block8x8):
+        self.block = block8x8
+        self.state = 0 #Not encoded
+
+    def encode(self):
+        if self.state == 1:
+            return
+        self.block = scipy.fftpack.dct((self.block))
+        self.state = 1 #encoded
+
+    def decode(self):
+        if self.state == 0:
+            return
+        self.block = scipy.fftpack.idct((self.block))
+        self.state = 0
