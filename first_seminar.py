@@ -2,13 +2,14 @@ import ffmpeg
 
 class ColorTranslator:
     def __init__(self, img_path, width, height, format="rawvideo", img_color="rgb24"):
-        self.img_path = img_path
+        self.img_path = str(img_path)
         self.img_color = img_color
         self.format = format
         self.width = width
         self.height = height
 
     def rgb_to_yuv(self, output_path):
+        output_path = str(output_path)
         (
             ffmpeg
             .input(self.img_path)
@@ -20,6 +21,7 @@ class ColorTranslator:
         self.img_color = "yuv444p"
 
     def yuv_to_rgb(self, output_path):
+        output_path = str(output_path)
         size = f"{self.width}x{self.height}"
         (
             ffmpeg
@@ -33,6 +35,7 @@ class ColorTranslator:
         self.img_color = "rgb24"
 
     def resize(self, output_path, new_width, new_height):
+        output_path = str(output_path)
         size = f"{new_width}x{new_height}"
         (
             ffmpeg
@@ -45,3 +48,9 @@ class ColorTranslator:
         self.img_path = output_path
         self.width = new_width
         self.height = new_height
+
+class DCTTranslator:
+    def __init__(self, img_path, width, height):
+        self.img_path = str(img_path)
+        self.width = width
+        self.height = height
