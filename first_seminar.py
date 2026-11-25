@@ -199,3 +199,35 @@ class DCTTranslator:
 
         return read_matrix #Contains the ordered list of the dct coefficients
 
+    def runlengthencoder(val_list):
+        output = [] #The size willinput be the amount of unique elements * 2
+        i = 0
+        while (i in range(len(val_list))):
+            j = i
+            counter = 0
+            #print("i", i)
+            while (j in range(len(val_list)) and val_list[i] == val_list[j]): #Second loop to check if next values are the same as the reference value val[i]
+                j+=1
+                counter+=1
+                print(j)
+                print("count", counter)
+            output.append(val_list[i]) #First store value
+            output.append(counter) # Then store repetitions
+            i = j
+        return output
+
+    def runlengthdecoder(val_list):
+        output = []
+        i = 0
+        while i in range(len(val_list)):
+            #First get amount
+            amount = val_list[i+1]
+            print(amount)
+            #Value to repeat
+            num = val_list[i]
+            print(num)
+            for j in range(amount):
+                output.append(num) #Appends num amount times
+
+            i += 2
+        return output
