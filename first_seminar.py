@@ -1,5 +1,7 @@
 import ffmpeg
 import scipy
+import pywt
+import matplotlib.pyplot as plt
 import  numpy as np
 from PIL import Image
 
@@ -232,7 +234,6 @@ class DCTTranslator:
             num = val_list[i]
             for j in range(amount):
                 output.append(num) #Appends num amount times
-
             i += 2
         return output
 
@@ -319,3 +320,37 @@ class JPEG:
                 total += self.encoded_block_bits(encoded)
 
         return total
+
+
+class DiscreteWaveletTransform:
+    def __init__(self, block8x8):
+        self.block = block8x8
+        self.state = 0 #Not encoded
+
+    def waveletencoder(input_image):
+        coeffs2 = pywt.dwt2(input_image, "db2")
+        LL, (LH, HL, HH) = coeffs2
+
+        # Representar les quatre subbandes
+        titles = [
+            "LL (Aproximació)",
+            "LH (Detall horitzontal)",
+            "HL (Detall vertical)",
+            "HH (Detall diagonal)",
+        ]
+
+        fig, axes = plt.subplots(1, 4, figsize=(12, 3))
+        for ax, subband, title in zip(axes, [LL, LH, HL, HH], titles):
+            ax.imshow(subband, interpolation="nearest", cmap=plt.cm.gray)
+            ax.set_title(title, fontsize=10)
+            ax.set_xticks([])
+            ax.set_yticks([])
+
+        fig.tight_layout()
+
+        # Desar la figura en un fitxer
+        fig.savefig("wavelet_subbands.png", dpi=300, bbox_inches="tight")
+        plt.close(fig)
+
+    def waveletdecoder(cA_, cD_):
+        return pywt.idwt2(cA_, cD_, "db1")
