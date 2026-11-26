@@ -23,7 +23,7 @@ def main():
         vcodec="libx264",
         pix_fmt="yuv420p",
     ).overwrite_output().run()
-    
+
 
     dct = DCTTranslator
     res = dct.runlengthencoder([3, 3, 3, 2, 2, 2, 2, 1, 1])
