@@ -1,0 +1,37 @@
+# Practice 1
+
+FastAPI service running inside Docker.
+
+## Structure
+```
+practice_1/
+├── app/
+│   ├── __init__.py
+│   └── main.py          # FastAPI app (GET /health)
+├── seminar/
+│   ├── first_seminar.py # seminar classes (colour, DCT/JPEG, wavelets)
+│   └── main.py          # seminar script (run separately)
+├── requirements.txt
+├── Dockerfile
+└── .dockerignore
+```
+
+## Run with Docker
+```bash
+docker build -t practice1 .
+docker run --rm -p 8000:8000 practice1
+```
+
+## Test
+```bash
+curl http://localhost:8000/health
+# {"status":"ok"}
+```
+Interactive docs: http://localhost:8000/docs
+
+## Run without Docker (optional)
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
