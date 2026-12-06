@@ -323,34 +323,24 @@ class JPEG:
 
 
 class DiscreteWaveletTransform:
-    def __init__(self, block8x8):
-        self.block = block8x8
-        self.state = 0 #Not encoded
+    def __init__(self, wavelet="db2"):
+        self.wavelet = wavelet
 
-    def waveletencoder(input_image):
-        coeffs2 = pywt.dwt2(input_image, "db2")
-        LL, (LH, HL, HH) = coeffs2
+    def encode(self, image):
+        return pywt.dwt2(image, self.wavelet)        # (LL, (LH, HL, HH))
 
-        # Representar les quatre subbandes
-        titles = [
-            "LL (Aproximació)",
-            "LH (Detall horitzontal)",
-            "HL (Detall vertical)",
-            "HH (Detall diagonal)",
-        ]
+    def decode(self, coeffs):
+        return pywt.idwt2(coeffs, self.wavelet)
 
+    def plot(self, coeffs, path="wavelet_subbands.png"):
+        LL, (LH, HL, HH) = coeffs
+        titles = ["LL (Aproximació)", "LH (Detall horitzontal)",
+                  "HL (Detall vertical)", "HH (Detall diagonal)"]
         fig, axes = plt.subplots(1, 4, figsize=(12, 3))
-        for ax, subband, title in zip(axes, [LL, LH, HL, HH], titles):
-            ax.imshow(subband, interpolation="nearest", cmap=plt.cm.gray)
-            ax.set_title(title, fontsize=10)
-            ax.set_xticks([])
-            ax.set_yticks([])
-
+        for ax, sb, t in zip(axes, [LL, LH, HL, HH], titles):
+            ax.imshow(sb, interpolation="nearest", cmap=plt.cm.gray)
+            ax.set_title(t, fontsize=10)
+            ax.set_xticks([]); ax.set_yticks([])
         fig.tight_layout()
-
-        # Desar la figura en un fitxer
-        fig.savefig("wavelet_subbands.png", dpi=300, bbox_inches="tight")
+        fig.savefig(path, dpi=300, bbox_inches="tight")
         plt.close(fig)
-
-    def waveletdecoder(cA_, cD_):
-        return pywt.idwt2(cA_, cD_, "db1")

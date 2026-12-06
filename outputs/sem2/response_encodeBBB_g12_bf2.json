@@ -1,0 +1,159 @@
+{
+  "encoded_video": "outputs/sem2/bbb_g12_bf2_fb73e852f6db487d9497a9d030719b02.mp4",
+  "g": 12,
+  "bf": 2,
+  "frame_order": "presentation_timestamp",
+  "frame_count": 24,
+  "frame_type_counts": {
+    "I": 2,
+    "B": 12,
+    "P": 10
+  },
+  "total_frame_packet_size_bytes": 6627,
+  "frames": [
+    {
+      "frame_number": 0,
+      "timestamp_seconds": 0,
+      "type": "I",
+      "size_bytes": 756
+    },
+    {
+      "frame_number": 1,
+      "timestamp_seconds": 0.041667,
+      "type": "B",
+      "size_bytes": 13
+    },
+    {
+      "frame_number": 2,
+      "timestamp_seconds": 0.083333,
+      "type": "B",
+      "size_bytes": 13
+    },
+    {
+      "frame_number": 3,
+      "timestamp_seconds": 0.125,
+      "type": "P",
+      "size_bytes": 16
+    },
+    {
+      "frame_number": 4,
+      "timestamp_seconds": 0.166667,
+      "type": "B",
+      "size_bytes": 156
+    },
+    {
+      "frame_number": 5,
+      "timestamp_seconds": 0.208333,
+      "type": "B",
+      "size_bytes": 153
+    },
+    {
+      "frame_number": 6,
+      "timestamp_seconds": 0.25,
+      "type": "P",
+      "size_bytes": 255
+    },
+    {
+      "frame_number": 7,
+      "timestamp_seconds": 0.291667,
+      "type": "B",
+      "size_bytes": 254
+    },
+    {
+      "frame_number": 8,
+      "timestamp_seconds": 0.333333,
+      "type": "B",
+      "size_bytes": 209
+    },
+    {
+      "frame_number": 9,
+      "timestamp_seconds": 0.375,
+      "type": "P",
+      "size_bytes": 204
+    },
+    {
+      "frame_number": 10,
+      "timestamp_seconds": 0.416667,
+      "type": "B",
+      "size_bytes": 156
+    },
+    {
+      "frame_number": 11,
+      "timestamp_seconds": 0.458333,
+      "type": "P",
+      "size_bytes": 193
+    },
+    {
+      "frame_number": 12,
+      "timestamp_seconds": 0.5,
+      "type": "I",
+      "size_bytes": 485
+    },
+    {
+      "frame_number": 13,
+      "timestamp_seconds": 0.541667,
+      "type": "P",
+      "size_bytes": 325
+    },
+    {
+      "frame_number": 14,
+      "timestamp_seconds": 0.583333,
+      "type": "B",
+      "size_bytes": 215
+    },
+    {
+      "frame_number": 15,
+      "timestamp_seconds": 0.625,
+      "type": "P",
+      "size_bytes": 365
+    },
+    {
+      "frame_number": 16,
+      "timestamp_seconds": 0.666667,
+      "type": "P",
+      "size_bytes": 319
+    },
+    {
+      "frame_number": 17,
+      "timestamp_seconds": 0.708333,
+      "type": "B",
+      "size_bytes": 336
+    },
+    {
+      "frame_number": 18,
+      "timestamp_seconds": 0.75,
+      "type": "B",
+      "size_bytes": 283
+    },
+    {
+      "frame_number": 19,
+      "timestamp_seconds": 0.791667,
+      "type": "P",
+      "size_bytes": 527
+    },
+    {
+      "frame_number": 20,
+      "timestamp_seconds": 0.833333,
+      "type": "B",
+      "size_bytes": 305
+    },
+    {
+      "frame_number": 21,
+      "timestamp_seconds": 0.875,
+      "type": "B",
+      "size_bytes": 240
+    },
+    {
+      "frame_number": 22,
+      "timestamp_seconds": 0.916667,
+      "type": "P",
+      "size_bytes": 503
+    },
+    {
+      "frame_number": 23,
+      "timestamp_seconds": 0.958333,
+      "type": "P",
+      "size_bytes": 346
+    }
+  ]
+}
