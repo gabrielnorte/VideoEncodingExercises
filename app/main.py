@@ -1,8 +1,9 @@
 from fastapi import FastAPI
 
+from app.routers import color, health, image, jpeg
+
 app = FastAPI(title="Practice 1")
-
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+app.include_router(health.router)
+app.include_router(color.router)
+app.include_router(image.router)
+app.include_router(jpeg.router)

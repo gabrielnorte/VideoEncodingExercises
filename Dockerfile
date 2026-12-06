@@ -1,9 +1,10 @@
-FROM python:3.12-slim
+# ---------- base: system deps + Python deps + code ----------
+FROM python:3.12-slim AS base
 
 ENV PYTHONUNBUFFERED=1 \
     MPLBACKEND=Agg
 
-# ffmpeg binary is required by the ffmpeg-python wrapper used in the seminar code
+# ffmpeg binary is required by services/color.py (ffmpeg-python wrapper)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
@@ -14,7 +15,19 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
-COPY seminar1 ./seminar1
+COPY services ./services
+
+# ---------- test: adds pytest + the tests ----------
+FROM base AS test
+
+COPY requirements-dev.txt pytest.ini ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY tests ./tests
+
+CMD ["pytest", "-v"]
+
+# ---------- runtime: the API (last stage = default target) ----------
+FROM base AS runtime
 
 EXPOSE 8000
 

@@ -1,58 +1,7 @@
-import ffmpeg
-import scipy
-import pywt
-import matplotlib.pyplot as plt
-import  numpy as np
-from PIL import Image
+"""8x8 block DCT, quantisation, zig-zag scan and run-length coding (JPEG building blocks)."""
+import numpy as np
+import scipy.fftpack
 
-class ColorTranslator:
-    def __init__(self, img_path, width, height, format="rawvideo", img_color="rgb24"):
-        self.img_path = str(img_path)
-        self.img_color = img_color
-        self.format = format
-        self.width = width
-        self.height = height
-
-    def rgb_to_yuv(self, output_path):
-        output_path = str(output_path)
-        (
-            ffmpeg
-            .input(self.img_path)
-            .output(output_path, pix_fmt="yuv444p", frames=1, f=self.format)
-            .overwrite_output()
-            .run()
-        )
-        self.img_path = output_path
-        self.img_color = "yuv444p"
-
-    def yuv_to_rgb(self, output_path):
-        output_path = str(output_path)
-        size = f"{self.width}x{self.height}"
-        (
-            ffmpeg
-            .input(self.img_path, pix_fmt="yuv444p", s=size, format=self.format)
-            .output(output_path, pix_fmt="rgb24", frames=1, f=self.format)
-            .overwrite_output()
-            .run()
-        )
-
-        self.img_path = output_path
-        self.img_color = "rgb24"
-
-    def resize(self, output_path, new_width, new_height):
-        output_path = str(output_path)
-        size = f"{new_width}x{new_height}"
-        (
-            ffmpeg
-            .input(self.img_path, pix_fmt=self.img_color, s=size, format=self.format)
-            .filter("scale", new_width, new_height)
-            .output(output_path, pix_fmt=self.img_color, frames=1, f=self.format)
-            .overwrite_output()
-            .run()
-        )
-        self.img_path = output_path
-        self.width = new_width
-        self.height = new_height
 
 class DCTTranslator:
     def __init__(self, block8x8, quality):
@@ -209,7 +158,8 @@ class DCTTranslator:
 
         return read_matrix #Contains the ordered list of the dct coefficients
 
-    def runlengthencoder(self, val_list):
+    @staticmethod
+    def runlengthencoder(val_list):
         output = [] #The size will input be the amount of unique elements * 2
         i = 0
         while (i in range(len(val_list))):
@@ -224,7 +174,8 @@ class DCTTranslator:
             i = j
         return output
 
-    def runlengthdecoder(self, val_list):
+    @staticmethod
+    def runlengthdecoder(val_list):
         output = []
         i = 0
         while i in range(len(val_list)):
@@ -236,121 +187,3 @@ class DCTTranslator:
                 output.append(num) #Appends num amount times
             i += 2
         return output
-
-class JPEG:
-    def __init__(self, file_path, quality):
-        self.file_path = file_path
-        self.quality = quality
-
-        grayscale = Image.open(file_path).convert("L")
-        self.image = np.asarray(grayscale, dtype=float)
-
-        height, width = self.image.shape
-        padded_height = ((height + 7) // 8) * 8
-        padded_width = ((width + 7) // 8) * 8
-
-        self.padded_image = np.zeros((padded_height, padded_width), dtype=float)
-        self.padded_image[:height, :width] = self.image
-
-        self.rows = padded_height // 8
-        self.cols = padded_width // 8
-        self.blocks = np.empty((self.rows, self.cols, 8, 8), dtype=float)
-        self.translators = None
-
-    def create_blocks(self):
-        self.translators = np.empty((self.rows, self.cols), dtype=object)
-
-        for row in range(self.rows):
-            for col in range(self.cols):
-                y = row * 8
-                x = col * 8
-                block = self.padded_image[y:y + 8, x:x + 8].copy()
-
-                self.blocks[row, col] = block
-                self.translators[row, col] = DCTTranslator(block, self.quality)
-
-    def encode(self):
-        if self.translators is None:
-            self.create_blocks()
-
-        self.encoded_blocks = np.empty((self.rows, self.cols), dtype=object)
-
-        for row in range(self.rows):
-            for col in range(self.cols):
-                encoded = self.translators[row, col].encode()
-                self.encoded_blocks[row, col] = encoded
-
-    def decode(self):
-        if self.translators is None:
-            raise RuntimeError("Call create_blocks() or encode() before decode()")
-
-        reconstructed = np.zeros_like(self.padded_image, dtype=float)
-
-        for row in range(self.rows):
-            for col in range(self.cols):
-                block = self.translators[row, col].decode()
-                y = row * 8
-                x = col * 8
-
-                reconstructed[y:y + 8, x:x + 8] = block
-                self.blocks[row, col] = block
-
-        height, width = self.image.shape
-        return np.clip(reconstructed[:height, :width], 0, 255).astype(np.uint8)
-
-    def encoded_block_bits(self, encoded):
-        bits = 0
-
-        for i in range(0, len(encoded), 2):
-            value = int(encoded[i])
-            count = int(encoded[i + 1])
-
-            value_bits = max(1, abs(value).bit_length())
-            count_bits = max(1, count.bit_length())
-            bits += value_bits + count_bits
-
-        return bits
-
-    def encoded_image_bits(self):
-        total = 0
-
-        for row in range(self.rows):
-            for col in range(self.cols):
-                encoded = self.encoded_blocks[row, col]
-                total += self.encoded_block_bits(encoded)
-
-        return total
-
-
-class DiscreteWaveletTransform:
-    def __init__(self, block8x8):
-        self.block = block8x8
-        self.state = 0 #Not encoded
-
-    def waveletencoder(input_image):
-        coeffs2 = pywt.dwt2(input_image, "db2")
-        LL, (LH, HL, HH) = coeffs2
-
-        # Representar les quatre subbandes
-        titles = [
-            "LL (Aproximació)",
-            "LH (Detall horitzontal)",
-            "HL (Detall vertical)",
-            "HH (Detall diagonal)",
-        ]
-
-        fig, axes = plt.subplots(1, 4, figsize=(12, 3))
-        for ax, subband, title in zip(axes, [LL, LH, HL, HH], titles):
-            ax.imshow(subband, interpolation="nearest", cmap=plt.cm.gray)
-            ax.set_title(title, fontsize=10)
-            ax.set_xticks([])
-            ax.set_yticks([])
-
-        fig.tight_layout()
-
-        # Desar la figura en un fitxer
-        fig.savefig("wavelet_subbands.png", dpi=300, bbox_inches="tight")
-        plt.close(fig)
-
-    def waveletdecoder(cA_, cD_):
-        return pywt.idwt2(cA_, cD_, "db1")

@@ -1,37 +1,59 @@
 # Practice 1
 
-FastAPI service running inside Docker.
+FastAPI service + Seminar 1 code (colour conversion, DCT/JPEG, wavelets), run in Docker.
 
 ## Structure
 ```
 practice_1/
-├── app/
-│   ├── __init__.py
-│   └── main.py          # FastAPI app (GET /health)
-├── seminar/
-│   ├── first_seminar.py # seminar classes (colour, DCT/JPEG, wavelets)
-│   └── main.py          # seminar script (run separately)
-├── requirements.txt
-├── Dockerfile
-└── .dockerignore
+├── app/                        # API layer
+│   ├── main.py                 # FastAPI app, includes the routers
+│   ├── schemas.py              # request/response models
+│   ├── uploads.py              # upload validation (size, format)
+│   └── routers/                # health.py, color.py, image.py, jpeg.py
+├── services/                   # Seminar 1 classes, one module each
+│   ├── color.py                # ColorTranslator (FFmpeg) + rgb_to_yuv()
+│   ├── image.py                # resize + chroma subsampling via FFmpeg
+│   ├── metrics.py              # MSE / PSNR
+│   ├── dct.py                  # DCTTranslator (DCT, quantisation, zig-zag, RLE)
+│   ├── jpeg.py                 # JPEG (8x8 blocks + DCTTranslator, bit counting)
+│   └── wavelet.py              # DiscreteWaveletTransform
+├── tests/                      # pytest suite
+├── scripts/seminar1_demo.py    # old seminar1/main.py, as a runnable script
+├── ffmpeg_ex2/                 # FFmpeg-only container (exercise 2)
+├── media/  outputs/            # inputs and deliverables (not part of the image)
+├── Dockerfile                  # stages: base -> test | runtime
+├── requirements.txt  requirements-dev.txt  pytest.ini
+└── README  prompts.md  ex4_shell.md
 ```
 
-## Run with Docker
+## Run the API
 ```bash
 docker build -t practice1 .
 docker run --rm -p 8000:8000 practice1
+curl http://localhost:8000/health        # {"status":"ok"}
 ```
 
-## Test
+## Endpoints
+| Endpoint | Input | Output |
+|---|---|---|
+| `GET /health` | – | `{"status":"ok"}` |
+| `POST /color/rgb-to-yuv` | JSON `{"r","g","b"}` | JSON `{"y","u","v"}` |
+| `POST /image/resize` | image + `width`, `height` | PNG |
+| `POST /image/chroma` | image + `subsampling` (4:4:4 / 4:2:2 / 4:2:0) | PNG |
+| `POST /jpeg/encode` | image + `quality` (1-100) | JSON: size + PSNR |
+
+Swagger UI: http://localhost:8000/docs. Step-by-step verification with curl: `ex4_shell.md`.
+
+## Run the tests (inside Docker)
 ```bash
-curl http://localhost:8000/health
-# {"status":"ok"}
+docker build --target test -t practice1-test .
+docker run --rm practice1-test
 ```
-Interactive docs: http://localhost:8000/docs
 
-## Run without Docker (optional)
+## Run the tests / demo without Docker
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+pip install -r requirements-dev.txt
+pytest -v
+python scripts/seminar1_demo.py          # needs ffmpeg installed; writes to outputs/sem1/
 ```
