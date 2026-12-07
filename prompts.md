@@ -36,7 +36,7 @@ Your S1 tests must keep passing
 
 Deliver: repo structure + S1 tests passing.
 
-Give me the actual updated (to download) structure based on the attached zip, which contains the entire project
+Give me the actual updated (to download) structure based on the attached zip, which contains the entire project. Make sure to create the following folders on the base directory: /app, /ffmpeg_ex2, /media, /outputs, /scripts, /services, /tests. Keep shell scripts outside, on /
 ```
 
 
@@ -54,3 +54,20 @@ As in the previous exercise, provide a zip with the updated contents
 ```
 
 Some comments have been added to ex4_shell.md for clarification and better understanding of each line of code 
+
+
+## Exercise 5
+
+```
+For the next part, and just like the following exercises:
+
+Use docker-compose to launch both containers and make them interact: the API calls the FFmpeg container
+Make then communicate using an HTTP server inside the FFMPEG container (create server.py file and reference it in docker file)
+
+As the two containers, take the ones we've been working with since the beginning of the chat
+```
+
+As before, some # comments have been added to the ex5_shell.md file
+
+### Justification for communication choice
+Given that a docker container can be accessed using HTTP directly, we though it was convenient for the containers themselves to also communicate this way. We did not know much about shared volumes either, so an HTTP approach would be more understandable for us, and we think it would still work without much issue. Nevertheless, both approaches would be equally efficient, but working with HTTP GET calls is a lot more inline since we're already using http-accesses containers.

@@ -23,6 +23,7 @@ FROM base AS test
 COPY requirements-dev.txt pytest.ini ./
 RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY tests ./tests
+COPY ffmpeg_ex5/server.py ./ffmpeg_ex5/server.py 
 
 CMD ["pytest", "-v"]
 

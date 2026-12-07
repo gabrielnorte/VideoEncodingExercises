@@ -1,0 +1,32 @@
+# Two containers: the API and an FFmpeg container that runs an HTTP server.
+# The API sends images to http://ffmpeg:8080 (compose DNS: "ffmpeg" = service name)
+# and gets the processed PNG back in the HTTP response.
+services:
+  ffmpeg:
+    build: ./ffmpeg_ex5
+    image: practice1-ffmpeg-service
+    # Published on localhost only so you can curl it directly in ex5_shell.md.
+    # The API does not need this: it reaches the service through the compose network.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      target: runtime
+    image: practice1-api
+    ports:
+      - "8000:8000"
+    environment:
+      FFMPEG_URL: http://ffmpeg:8080
+    depends_on:
+      ffmpeg:
+        condition: service_healthy   # start the API only once the FFmpeg server answers /health
+    restart: unless-stopped

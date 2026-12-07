@@ -9,21 +9,25 @@ practice_1/
 │   ├── main.py                 # FastAPI app, includes the routers
 │   ├── schemas.py              # request/response models
 │   ├── uploads.py              # upload validation (size, format)
-│   └── routers/                # health.py, color.py, image.py, jpeg.py
+│   └── routers/                # health.py, color.py, image.py, jpeg.py, ffmpeg.py
 ├── services/                   # Seminar 1 classes, one module each
 │   ├── color.py                # ColorTranslator (FFmpeg) + rgb_to_yuv()
 │   ├── image.py                # resize + chroma subsampling via FFmpeg
 │   ├── metrics.py              # MSE / PSNR
+│   ├── ffmpeg_client.py        # HTTP client for the FFmpeg container (FFMPEG_URL)
+│   ├── errors.py               # shared exceptions
 │   ├── dct.py                  # DCTTranslator (DCT, quantisation, zig-zag, RLE)
 │   ├── jpeg.py                 # JPEG (8x8 blocks + DCTTranslator, bit counting)
 │   └── wavelet.py              # DiscreteWaveletTransform
 ├── tests/                      # pytest suite
 ├── scripts/seminar1_demo.py    # old seminar1/main.py, as a runnable script
 ├── ffmpeg_ex2/                 # FFmpeg-only container (exercise 2)
+├── ffmpeg_ex5/                 # FFmpeg container + HTTP server (exercise 5)
+├── docker-compose.yml          # API + FFmpeg containers
 ├── media/  outputs/            # inputs and deliverables (not part of the image)
 ├── Dockerfile                  # stages: base -> test | runtime
 ├── requirements.txt  requirements-dev.txt  pytest.ini
-└── README  prompts.md  ex4_shell.md
+└── README  prompts.md  ex4_shell.md  ex5_shell.md
 ```
 
 ## Run the API
@@ -41,8 +45,17 @@ curl http://localhost:8000/health        # {"status":"ok"}
 | `POST /image/resize` | image + `width`, `height` | PNG |
 | `POST /image/chroma` | image + `subsampling` (4:4:4 / 4:2:2 / 4:2:0) | PNG |
 | `POST /jpeg/encode` | image + `quality` (1-100) | JSON: size + PSNR |
+| `GET /ffmpeg/version` | – | which FFmpeg is behind the API (`remote`/`local`) |
 
 Swagger UI: http://localhost:8000/docs. Step-by-step verification with curl: `ex4_shell.md`.
+
+## Run API + FFmpeg containers with docker compose
+```bash
+docker compose up -d --build   # API on :8000, FFmpeg HTTP server on 127.0.0.1:8080
+docker compose down
+```
+In compose the API sets `FFMPEG_URL=http://ffmpeg:8080` and sends resize/chroma work to the FFmpeg
+container over HTTP. Step-by-step verification: `ex5_shell.md`.
 
 ## Run the tests (inside Docker)
 ```bash

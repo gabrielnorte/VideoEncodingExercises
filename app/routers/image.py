@@ -2,6 +2,8 @@ from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 
 from app.schemas import Subsampling
 from app.uploads import read_image
+from services import ffmpeg_client
+from services.errors import FFmpegUnavailable
 from services.image import ImageProcessingError, chroma_subsample, resize_image
 
 router = APIRouter(prefix="/image", tags=["image"])
@@ -22,7 +24,11 @@ def resize(
         png = resize_image(data, width, height)
     except ImageProcessingError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return Response(content=png, media_type="image/png")
+    except FFmpegUnavailable as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return Response(
+        content=png, media_type="image/png", headers={"X-FFmpeg-Backend": ffmpeg_client.backend()}
+    )
 
 
 @router.post("/chroma", response_class=Response, responses=PNG_RESPONSE)
@@ -36,6 +42,13 @@ def chroma(
         png = chroma_subsample(data, subsampling.value)
     except ImageProcessingError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FFmpegUnavailable as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     return Response(
-        content=png, media_type="image/png", headers={"X-Chroma-Subsampling": subsampling.value}
+        content=png,
+        media_type="image/png",
+        headers={
+            "X-Chroma-Subsampling": subsampling.value,
+            "X-FFmpeg-Backend": ffmpeg_client.backend(),
+        },
     )

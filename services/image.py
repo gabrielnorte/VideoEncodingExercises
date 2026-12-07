@@ -8,16 +8,15 @@ import io
 import ffmpeg
 from PIL import Image, UnidentifiedImageError
 
+from . import ffmpeg_client
+from .errors import FFmpegUnavailable, ImageProcessingError  # noqa: F401  (re-exported)
+
 # Chroma subsampling mode -> FFmpeg planar pixel format
 SUBSAMPLING_FORMATS = {
     "4:4:4": "yuv444p",
     "4:2:2": "yuv422p",
     "4:2:0": "yuv420p",
 }
-
-
-class ImageProcessingError(ValueError):
-    """The input is not a usable image, or FFmpeg could not process it."""
 
 
 def probe_size(data, max_pixels):
@@ -53,7 +52,12 @@ def _run_ffmpeg(data, filters):
 
 
 def resize_image(data, width, height):
-    """Scale the image to exactly width x height; returns PNG bytes."""
+    """Scale the image to exactly width x height; returns PNG bytes.
+
+    Runs on the FFmpeg service when FFMPEG_URL is set, otherwise locally.
+    """
+    if ffmpeg_client.service_url():
+        return ffmpeg_client.post_image("/resize", {"width": width, "height": height}, data)
     return _run_ffmpeg(data, [("scale", width, height)])
 
 
@@ -69,4 +73,6 @@ def chroma_subsample(data, subsampling):
         raise ImageProcessingError(
             f"unknown subsampling {subsampling!r}; use one of {list(SUBSAMPLING_FORMATS)}"
         ) from None
+    if ffmpeg_client.service_url():
+        return ffmpeg_client.post_image("/chroma", {"subsampling": subsampling}, data)
     return _run_ffmpeg(data, [("format", pix_fmt), ("format", "rgb24")])
