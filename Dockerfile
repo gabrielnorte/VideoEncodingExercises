@@ -25,8 +25,7 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY tests ./tests
 COPY ffmpeg_ex5/server.py ./ffmpeg_ex5/server.py 
 
-CMD ["pytest", "-v"]
-
+CMD ["pytest", "-v", "--cov=app", "--cov=services", "--cov-report=term-missing", "--cov-fail-under=70"]
 # ---------- runtime: the API (last stage = default target) ----------
 FROM base AS runtime
 

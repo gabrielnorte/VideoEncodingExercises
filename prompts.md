@@ -101,6 +101,8 @@ Continue with all the previous framework, the provided ex6 zip and the executed 
 Create a .zip file if any files change and also provide an ex7_shell.md with all the needed terminal commands. Make it so that I am able to properly report the coverage with a screenshot. 
 If any tests fail, report it to me instead of fixing it
 ```
+The AI failed to properly ensure 70% coverage, it had to be manually added in docker-compose, Dockerfile and requirements-dev.txt.
+After this, and as seen in the "Ex7FullTestsALLENDPOINTS" image, no tests failed
 
 ## Exercise 8
 

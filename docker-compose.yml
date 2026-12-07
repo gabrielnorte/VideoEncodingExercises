@@ -30,3 +30,11 @@ services:
       ffmpeg:
         condition: service_healthy   # start the API only once the FFmpeg server answers /health
     restart: unless-stopped
+
+  test:
+    build:
+      context: .
+      target: test
+    image: practice1-test
+    profiles:
+      - test
