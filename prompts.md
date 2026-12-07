@@ -71,3 +71,37 @@ As before, some # comments have been added to the ex5_shell.md file
 
 ### Justification for communication choice
 Given that a docker container can be accessed using HTTP directly, we though it was convenient for the containers themselves to also communicate this way. We did not know much about shared volumes either, so an HTTP approach would be more understandable for us, and we think it would still work without much issue. Nevertheless, both approaches would be equally efficient, but working with HTTP GET calls is a lot more inline since we're already using http-accesses containers.
+
+
+## Exercise 6
+```
+From the seminar 1 folder, take wavelet (in /services) and the jpeg implemented in jpeg.py. The seminar 1 app includes a test between JPEG and JPEG 2000, Using jpeg.py and wavelet respectively, make the following a service:
+9) DWT: JPEG vs JPEG2000 battle
+
+Create a class that encodes and decodes with the DWT (PyWavelets allowed). Show the subbands LL, LH, HL, HH
+Battle: with FFmpeg, compress the same image to JPEG and to JPEG2000 at the same (small) file size
+Compare PSNR / SSIM (FFmpeg psnr and ssim filters) and the artifacts: blocking vs ringing/blur.
+
+For this new framework using containers, the input should be an image and a target file size, with the output being a JSON Including a PSNR and SSIM Of each codec. 
+Provide me the zip and any shell scripts (ex6_shell.md) needed to properly report the working endpoints.
+```
+
+Chat GPT was used for this exercise due to token limitations in claude, thus leading to different code outputs.
+Additionally, the code chat provided at the beginning used a /ex6/text_noise.ppmg as comparison image between jpeg and jpeg2000.
+To match with previous exercises we used /media/square.png instead, though the output is unexpected. Revising the code, and providing chat with the details, it seems the main error is based on the image itself rather than the implementation of jpeg and jpeg2000, but we will leave this result on the JSON anyway, given that the PSNR on JPEG2000 is still higher. We can also verify that the subband_HH, HL, LH and LL images created do align with a proper implementation of JPEG2000.
+
+
+## Exercise 7
+```
+Continue with all the previous framework, the provided ex6 zip and the executed ex6_shell.md file. Now do the following:
+- Generate tests for every end point. To do it, use TestClient from FastAPI
+- Make these tests run inside of Docker (use docker compose run api pytest)
+- Make sure to cover at least 70% using pytest-cov
+
+Create a .zip file if any files change and also provide an ex7_shell.md with all the needed terminal commands. Make it so that I am able to properly report the coverage with a screenshot. 
+If any tests fail, report it to me instead of fixing it
+```
+
+## Exercise 8
+
+## Exercise 9

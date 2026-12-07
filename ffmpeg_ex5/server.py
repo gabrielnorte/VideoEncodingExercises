@@ -11,6 +11,9 @@ back in the response body. Standard library only.
     POST /chroma?subsampling=4:4:4|4:2:2|4:2:0  -> PNG   (body = image bytes)
 """
 import json
+import math
+import re
+import tempfile
 import os
 import subprocess
 import sys
@@ -58,6 +61,122 @@ def _int_param(query, name):
     if not 1 <= value <= MAX_SIDE:
         raise ValueError(f"'{name}' must be between 1 and {MAX_SIDE}")
     return value
+
+
+
+def _run_bytes(command, timeout=FFMPEG_TIMEOUT):
+    proc = subprocess.run(command, capture_output=True, timeout=timeout)
+    if proc.returncode != 0:
+        detail = proc.stderr.decode(errors="replace").strip().splitlines()
+        raise FFmpegFailed(detail[-1] if detail else "ffmpeg command failed")
+    return proc.stdout
+
+
+def _encode_candidate(source_path, codec, parameter, output_path):
+    if codec == "jpeg":
+        command = ["ffmpeg", "-v", "error", "-y", "-i", source_path,
+                   "-frames:v", "1", "-c:v", "mjpeg", "-q:v", str(parameter),
+                   "-f", "image2", output_path]
+    else:
+        command = ["ffmpeg", "-v", "error", "-y", "-i", source_path,
+                   "-frames:v", "1", "-c:v", "jpeg2000", "-pred", "dwt97int",
+                   "-layer_rates", str(parameter), "-f", "image2", output_path]
+    _run_bytes(command)
+
+
+def _best_size_encode(source_path, codec, target_bytes, output_path):
+    """Try codec quality/rate settings and keep the result nearest target bytes."""
+    if codec == "jpeg":
+        candidates = range(2, 32)  # FFmpeg MJPEG qscale: lower means better quality/larger
+    else:
+        # JPEG 2000 layer rates: larger values request more compression.
+        candidates = [1, 2, 3, 4, 5, 7, 10, 14, 20, 28, 40, 56, 80, 112,
+                      160, 224, 320, 448, 640, 896, 1280, 1792, 2500, 3500]
+    best = None
+    with tempfile.TemporaryDirectory(prefix="codec-candidate-") as directory:
+        candidate_path = os.path.join(directory, "candidate." + ("jpg" if codec == "jpeg" else "jp2"))
+        for parameter in candidates:
+            try:
+                _encode_candidate(source_path, codec, parameter, candidate_path)
+                size = os.path.getsize(candidate_path)
+            except (FFmpegFailed, OSError):
+                continue
+            distance = abs(size - target_bytes)
+            # Tie-break toward larger output (usually better quality).
+            score = (distance, -size)
+            if best is None or score < best[0]:
+                best = (score, parameter, size)
+        if best is None:
+            raise FFmpegFailed(f"FFmpeg could not encode {codec}")
+        _encode_candidate(source_path, codec, best[1], output_path)
+    return {"size_bytes": best[2], "parameter": best[1],
+            "target_size_bytes": target_bytes,
+            "size_delta_bytes": best[2] - target_bytes}
+
+
+def _metric_value(source_path, encoded_path, metric):
+    if metric == "psnr":
+        filt = "psnr"
+    else:
+        filt = "ssim"
+    proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", source_path, "-i", encoded_path,
+         "-lavfi", f"[0:v][1:v]{filt}", "-f", "null", "-"],
+        capture_output=True, text=True, timeout=FFMPEG_TIMEOUT
+    )
+    if proc.returncode != 0:
+        lines = proc.stderr.strip().splitlines()
+        raise FFmpegFailed(lines[-1] if lines else f"{metric} filter failed")
+    if metric == "psnr":
+        matches = re.findall(r"average:([0-9.]+|inf)", proc.stderr)
+        if not matches:
+            raise FFmpegFailed("Could not parse FFmpeg PSNR output")
+        return None if matches[-1] == "inf" else float(matches[-1])
+    matches = re.findall(r"All:([0-9.]+)", proc.stderr)
+    if not matches:
+        raise FFmpegFailed("Could not parse FFmpeg SSIM output")
+    return float(matches[-1])
+
+
+def run_codec_battle(data, target_bytes):
+    if not data:
+        raise ValueError("empty image")
+    if not 128 <= target_bytes <= 10 * 1024 * 1024:
+        raise ValueError("target_size_bytes must be between 128 and 10485760")
+    with tempfile.TemporaryDirectory(prefix="codec-battle-") as directory:
+        source = os.path.join(directory, "source.bin")
+        jpeg = os.path.join(directory, "result.jpg")
+        jp2 = os.path.join(directory, "result.jp2")
+        with open(source, "wb") as stream:
+            stream.write(data)
+        # Validate input and obtain dimensions.
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-f", "image2", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", source],
+            capture_output=True, text=True, timeout=10
+        )
+        if probe.returncode != 0 or not probe.stdout.strip():
+            raise ValueError("uploaded file is not a supported image")
+        width, height = [int(x) for x in probe.stdout.strip().split("x")[:2]]
+        jpeg_info = _best_size_encode(source, "jpeg", target_bytes, jpeg)
+        jp2_info = _best_size_encode(source, "jp2", target_bytes, jp2)
+        results = {}
+        for name, encoded, info in (("jpeg", jpeg, jpeg_info), ("jpeg2000", jp2, jp2_info)):
+            results[name] = {
+                **info,
+                "psnr_db": _metric_value(source, encoded, "psnr"),
+                "ssim": _metric_value(source, encoded, "ssim"),
+            }
+        return {
+            "width": width, "height": height,
+            "target_size_bytes": target_bytes,
+            "codecs": results,
+            "artifact_notes": {
+                "jpeg": "8x8 block boundaries may become visible as blocking, especially at low bitrates.",
+                "jpeg2000": "Wavelet coding avoids 8x8 blocking; stronger compression may produce ringing near edges or a smoother/blurred appearance."
+            },
+            "metric_source": "FFmpeg psnr and ssim filters"
+        }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -114,6 +233,21 @@ class Handler(BaseHTTPRequestHandler):
             if mode not in SUBSAMPLING:
                 return self._error(400, f"subsampling must be one of {list(SUBSAMPLING)}")
             video_filter = f"format={SUBSAMPLING[mode]},format=rgb24"
+        elif url.path == "/battle":
+            try:
+                target_bytes = int(query.get("target_size_bytes", [""])[0])
+            except (ValueError, IndexError):
+                return self._error(400, "target_size_bytes must be an integer")
+            data = self._read_body()
+            if data is None:
+                return
+            try:
+                result = run_codec_battle(data, target_bytes)
+            except ValueError as exc:
+                return self._error(400, str(exc))
+            except (FFmpegFailed, subprocess.SubprocessError, OSError) as exc:
+                return self._error(422, f"codec battle failed: {exc}")
+            return self._send(200, json.dumps(result).encode(), "application/json")
         else:
             return self._error(404, "not found")
 

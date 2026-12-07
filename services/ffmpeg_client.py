@@ -72,3 +72,29 @@ def version():
         except (OSError, subprocess.SubprocessError) as exc:
             raise FFmpegUnavailable("local ffmpeg binary not available") from exc
     return text.splitlines()[0] if text else ""
+
+
+def battle(data, target_size_bytes):
+    """Run JPEG vs JPEG 2000 in the dedicated FFmpeg HTTP container."""
+    url = service_url()
+    if not url:
+        raise FFmpegUnavailable("codec battle requires the FFmpeg service; start with docker compose")
+    try:
+        response = httpx.post(
+            url + "/battle",
+            params={"target_size_bytes": target_size_bytes},
+            content=data,
+            headers={"Content-Type": "application/octet-stream"},
+            timeout=180,
+        )
+    except httpx.HTTPError as exc:
+        raise FFmpegUnavailable(f"ffmpeg service unreachable at {url} ({exc.__class__.__name__})") from exc
+    if response.status_code == 200:
+        return response.json()
+    try:
+        detail = response.json().get("detail", response.text)
+    except ValueError:
+        detail = response.text
+    if response.status_code in (400, 413, 415, 422):
+        raise ImageProcessingError(detail)
+    raise FFmpegUnavailable(f"ffmpeg service returned HTTP {response.status_code}: {detail}")

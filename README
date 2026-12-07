@@ -70,3 +70,18 @@ pip install -r requirements-dev.txt
 pytest -v
 python scripts/seminar1_demo.py          # needs ffmpeg installed; writes to outputs/sem1/
 ```
+
+
+## Exercise 6 — DWT and JPEG vs JPEG 2000
+
+Start the two-container stack with `docker compose up -d --build`. The API exposes
+`POST /dwt/jpeg-battle` (multipart form: `file`, `target_size_bytes`, optional
+`wavelet`). The API computes DWT LL/LH/HL/HH subbands; the dedicated FFmpeg
+HTTP container creates JPEG and JPEG 2000 files and calculates PSNR/SSIM with
+FFmpeg's `psnr` and `ssim` filters. Subband PNGs are returned as base64 strings.
+See `ex6_shell.md` for reproducible commands and validation.
+
+The requested target is a size target, not a promise that both encoders can
+produce that exact byte count. The response always reports each actual size and
+the signed delta from the target; some images/codecs have a minimum achievable
+size, so inspect `size_delta_bytes` when judging how closely the sizes match.
