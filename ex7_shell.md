@@ -73,7 +73,7 @@ head -c 300 outputs/ex7/battle.json; echo
 ## 4. Run Full `pytest` Suite & Enforce `>= 70%` Coverage Inside Docker
 
 ```bash
-# Option A: Using Docker Compose test profile
+# Using Docker Compose test profile
 sudo docker compose --profile test run --rm --build test
 ```
 

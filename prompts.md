@@ -105,5 +105,16 @@ The AI failed to properly ensure 70% coverage, it had to be manually added in do
 After this, and as seen in the "Ex7FullTestsALLENDPOINTS" image, no tests failed
 
 ## Exercise 8
+```
+Take the attached zip and do the following:
+- Generate a mermaid architecture diagram from the code inside the folder. It should include all the contents from seminar 1, app, services and test. All should be captured based on the docker organization, knowing that the API container communicates with the FFMPEG container with an HTTP method from FFMPEG. Also include each of the endpoints
+- Add this mermaid graph to the README, with curl examples for each endpoint and how to properly initialize docker compose for both containers.
+```
+
+```
+Only change the mermaid text: Group internal dependencies differently (differently colored), the separation between the main framework and dependencies should be clear. Also make the docker containers more visually distinct from each other. The title for each colored background should be visible. Also add a legend for the coloring criteria
+```
 
 ## Exercise 9
+
+## Exercise 10

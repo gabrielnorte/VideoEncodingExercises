@@ -1,0 +1,126 @@
+flowchart TB
+    Client["User / curl / Swagger UI"]
+
+    subgraph Compose["DOCKER COMPOSE PROJECT"]
+      direction LR
+
+      subgraph API["API CONTAINER · practice1-api · :8000"]
+        direction TB
+
+        subgraph Framework["MAIN API FRAMEWORK"]
+          direction TB
+          Uvicorn["Uvicorn<br/>ASGI server"]
+          FastAPI["app/main.py<br/>FastAPI application"]
+          LocalFFmpeg["Local FFmpeg binary<br/>fallback / local processing"]
+          Routers["app/routers<br/>health · color · image<br/>jpeg · ffmpeg · dwt_battle"]
+          Schemas["app/schemas.py<br/>app/uploads.py<br/>validation and API models"]
+          Uvicorn --> FastAPI --> Routers
+          Routers --> Schemas
+        end
+
+        subgraph Processing["INTERNAL PROCESSING DEPENDENCIES · services/"]
+          direction TB
+          Color["color.py<br/>RGB → YUV"]
+          Image["image.py<br/>resize / chroma dispatch"]
+          subgraph Compression["COMPRESSION ALGORITHMS"]
+            direction LR
+            DCT["dct.py<br/>DCT · quantisation<br/>zig-zag · RLE"]
+            JPEG["jpeg.py<br/>mini-JPEG"]
+            JPEG --> DCT
+          end
+          subgraph WaveletGroup["WAVELET PROCESSING"]
+            direction LR
+            Wavelet["wavelet.py<br/>2-D wavelet transform"]
+            DWT["dwt.py<br/>DWTCodec + subbands"]
+            DWT --> Wavelet
+          end
+          Metrics["metrics.py<br/>MSE / PSNR"]
+          Errors["errors.py<br/>shared exceptions"]
+        end
+
+        subgraph Integration["EXTERNAL SERVICE INTEGRATION"]
+          direction TB
+          ClientHTTP["ffmpeg_client.py<br/>HTTP client for FFmpeg"]
+        end
+
+        subgraph Tests["TEST SUITE"]
+          direction TB
+          TestFiles["tests/<br/>pytest · API and service tests"]
+        end
+
+        Routers --> Color
+        Routers --> Image
+        Image --> ClientHTTP
+        Routers --> JPEG
+        Routers --> DWT
+        Routers --> Metrics
+        Routers --> ClientHTTP
+        Routers --> Errors
+        TestFiles -. "tests routes" .-> Routers
+        TestFiles -. "tests processing" .-> Processing
+      end
+
+      subgraph FFMPEG["FFMPEG CONTAINER · practice1-ffmpeg-service · :8080"]
+        direction TB
+        FFHTTP["ffmpeg_ex5/server.py<br/>ThreadingHTTPServer"]
+        FFmpegBin["FFmpeg + ffprobe<br/>system binaries"]
+        FFHTTP --> FFmpegBin
+      end
+
+      ComposeNet[("IMPLICIT COMPOSE NETWORK<br/>service DNS: ffmpeg")]
+      ClientHTTP -->|"HTTP POST image bytes / GET version"| ComposeNet
+      ComposeNet -->|"http://ffmpeg:8080"| FFHTTP
+      FFHTTP -->|"PNG bytes or JSON metrics"| ComposeNet
+      ComposeNet -->|"HTTP response"| ClientHTTP
+    end
+
+    Client -->|"HTTP :8000"| Uvicorn
+
+    subgraph Host["PROJECT FILES ON HOST"]
+      direction LR
+      DockerAPI["Dockerfile<br/>API: base → runtime / test"]
+      DockerFF["ffmpeg_ex5/Dockerfile<br/>FFmpeg image"]
+      ComposeFile["docker-compose.yml<br/>service orchestration"]
+      SeminarDemo["scripts/seminar1_demo.py"]
+      Media["media/ · outputs/"]
+      OldFF["ffmpeg_ex2/<br/>earlier standalone exercise"]
+    end
+    DockerAPI -. "builds" .-> API
+    DockerFF -. "builds" .-> FFMPEG
+    ComposeFile -. "starts" .-> API
+    ComposeFile -. "starts" .-> FFMPEG
+    SeminarDemo -. "uses" .-> Processing
+    Media -. "sample input / generated outputs" .-> SeminarDemo
+
+    classDef client fill:#ffffff,stroke:#64748b,color:#172033,stroke-width:1.5px
+    classDef framework fill:#dbeafe,stroke:#2563eb,color:#172554,stroke-width:1.5px
+    classDef processing fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.5px
+    classDef compression fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:1.5px
+    classDef wavelet fill:#f3e8ff,stroke:#9333ea,color:#581c87,stroke-width:1.5px
+    classDef integration fill:#e2e8f0,stroke:#475569,color:#1e293b,stroke-width:1.5px
+    classDef tests fill:#fce7f3,stroke:#db2777,color:#831843,stroke-width:1.5px
+    classDef ffmpeg fill:#ffedd5,stroke:#ea580c,color:#7c2d12,stroke-width:2px
+    classDef network fill:#cffafe,stroke:#0891b2,color:#164e63,stroke-width:1.5px
+    classDef host fill:#f1f5f9,stroke:#64748b,color:#1e293b,stroke-width:1.5px
+
+    class Client client
+    class Uvicorn,FastAPI,Routers,Schemas,LocalFFmpeg framework
+    class Color,Image,Metrics,Errors processing
+    class DCT,JPEG compression
+    class Wavelet,DWT wavelet
+    class ClientHTTP integration
+    class TestFiles tests
+    class FFHTTP,FFmpegBin ffmpeg
+    class ComposeNet network
+    class DockerAPI,DockerFF,ComposeFile,SeminarDemo,Media,OldFF host
+
+    style Compose fill:#f8fafc,stroke:#475569,stroke-width:2px,color:#0f172a
+    style API fill:#eff6ff,stroke:#2563eb,stroke-width:2px,color:#172554
+    style Framework fill:#dbeafe,stroke:#60a5fa,stroke-width:1.5px,color:#172554
+    style Processing fill:#f0fdf4,stroke:#4ade80,stroke-width:1.5px,color:#14532d
+    style Compression fill:#fffbeb,stroke:#f59e0b,stroke-width:1.5px,color:#78350f
+    style WaveletGroup fill:#faf5ff,stroke:#c084fc,stroke-width:1.5px,color:#581c87
+    style Integration fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,color:#1e293b
+    style Tests fill:#fdf2f8,stroke:#f472b6,stroke-width:1.5px,color:#831843
+    style FFMPEG fill:#fff7ed,stroke:#ea580c,stroke-width:3px,color:#7c2d12
+    style Host fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#1e293b
