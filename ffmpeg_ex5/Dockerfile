@@ -2,7 +2,14 @@
 # Same base as the exercise-2 image (Debian + ffmpeg) plus Python for the server.
 FROM debian:bookworm-slim
 
-ENV PYTHONUNBUFFERED=1
+LABEL org.opencontainers.image.title="practice1-ffmpeg-service" \
+      org.opencontainers.image.description="Practice 1 FFmpeg HTTP service"
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=3s --retries=3 \
+    CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg python3 \

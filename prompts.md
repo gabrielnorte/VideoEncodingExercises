@@ -111,10 +111,19 @@ Take the attached zip and do the following:
 - Add this mermaid graph to the README, with curl examples for each endpoint and how to properly initialize docker compose for both containers.
 ```
 
+The generated graph wasn't really clear, so we thought it might benefit from color-coded dependencies and containers.
+
 ```
 Only change the mermaid text: Group internal dependencies differently (differently colored), the separation between the main framework and dependencies should be clear. Also make the docker containers more visually distinct from each other. The title for each colored background should be visible. Also add a legend for the coloring criteria
 ```
 
 ## Exercise 9
+```
+Given this updated zip, make a detailed review of the infrastructure
+
+* Pay close attention to the docker files and compose file and review them. You should cover aspects such as image size, running as root, layer caching, secrets, and others
+* Compile all the reviews in a new file named "AI_REVIEW.md", BUT DON'T APPLY ANY OF THE CHANGES, just leave them in this markdown file so I can check them and then change them myself if I consider them good suggestions
+* Provide the necessary ex9_shell.md file to verify the changes in case the review points are accepted (command to measure docker image size, and others)
+```
 
 ## Exercise 10
