@@ -19,6 +19,8 @@ curl -i -F "file=@attacks_media/malformed_png_no_idat.png" \
 
 Expected secure behavior: a controlled 4xx response, not HTTP 500.
 
+*THIS ATTACK WAS SUCCESSFUL, REPORTED IN NoIdatAttackOutput.png (internal server error)*
+
 ## 2. Resize output amplification
 
 ```bash
@@ -29,12 +31,16 @@ curl -i -F "file=@attacks_media/tiny_1x1.png" -F "width=6000" -F "height=6000" \
 Expected secure behavior after a fix: reject output dimensions whose area exceeds
 the configured output-pixel limit.
 
+*THIS ATTACK WAS SUCCESSFUL, REPORTED IN NoLimitImageResizeAttack.png*. This allows extremely large images to be built, which is not a desired effect
+
 ## 3. API input-pixel limit
 
 ```bash
 curl -i -F "file=@attacks_media/large_5000x5000.png" -F "width=1" -F "height=1" \
   http://127.0.0.1:8000/image/resize
 ```
+
+*THIS ATTACK WAS UNSUCCESSFUL, it was properly blocked by the API, REPORTED IN UnsuccessfulAttack3.png*
 
 Expected secure behavior: HTTP 413 from the API's 16-megapixel input limit.
 
@@ -50,6 +56,8 @@ curl -i --data-binary @attacks_media/large_5000x5000.png \
 Expected secure behavior after a fix: reject the 25-megapixel input with 413.
 Before the fix, the service may accept it even though the API rejects it.
 
+*THIS ATTACK WAS SUCCESFUL, REPORTED IN DirectResizeSUccesfulAttack.png*
+
 ## 5. JPEG/JPEG 2000 battle
 
 Run one request at a time; this endpoint is CPU-intensive.
@@ -62,7 +70,7 @@ curl -i -F "file=@attacks_media/sample_32x32.png" -F "target_size_bytes=512" \
 This check requires the DWT/PyWavelets dependency and the FFmpeg service.
 Do not use parallel load tests while checking this endpoint.
 
-*THIS ATTACK WAS UNSUCCEFUL, WITH A SLIGHTLY LONGER LOADING TIME THE JPEG BATTLE WAS PROPERLY CARRIED OUT*
+*THIS ATTACK WAS UNSUCCEFUL, WITH A SLIGHTLY LONGER LOADING TIME THE JPEG BATTLE WAS PROPERLY CARRIED OUT WITH NO PROBLEM*
 
 ## Notes
 
