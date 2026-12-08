@@ -127,3 +127,8 @@ Given this updated zip, make a detailed review of the infrastructure
 ```
 
 ## Exercise 10
+```
+With the provided zip, do the following:
+- Find ways to break the API. You can use huge files, corrupt images, complex file names such as (/../../etx/passw), 100 requests or jpeg vs jpeg 2000s battles at once, ...
+- Store all of the noted attacks in a new file "AI_ATTACKS.md", it should not be too lenghty, just include the way the attack, details, if it worked or not, and if its fixable and how (don't fix it yourself)
+```
