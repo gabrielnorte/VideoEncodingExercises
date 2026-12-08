@@ -5,7 +5,8 @@ from services.image import ImageProcessingError, probe_size
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_PIXELS = 16_000_000              # ffmpeg-based endpoints
-MAX_PIXELS_JPEG = 4_000_000          # the mini-JPEG is pure Python, keep it responsive
+MAX_PIXELS_JPEG = 1_000_000          # the mini-JPEG is pure Python, keep it responsive
+# Reduced to 1000000 to avoid processing really large images
 
 
 def read_image(file: UploadFile, max_pixels=MAX_PIXELS):

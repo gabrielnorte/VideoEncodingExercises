@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 MAX_BODY = 20 * 1024 * 1024  # 20 MB
+MAX_PIXELS_JPEG = 1_000_000
 MAX_SIDE = 8192
 FFMPEG_TIMEOUT = 60  # seconds
 
@@ -62,6 +63,45 @@ def _int_param(query, name):
         raise ValueError(f"'{name}' must be between 1 and {MAX_SIDE}")
     return value
 
+def validate_image(data):
+    """Validate image and enforce maximum pixel count."""
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-f", "image2pipe",
+                "-select_streams", "v:0",
+                "-show_entries", "stream=width,height",
+                "-of", "csv=s=x:p=0",
+                "pipe:0",
+            ],
+            input=data,
+            capture_output=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError("image validation timed out") from None
+
+    if proc.returncode != 0 or not proc.stdout:
+        raise ValueError("uploaded file is not a supported image")
+
+    try:
+        width, height = map(
+            int, proc.stdout.decode().strip().split("x")[:2]
+        )
+    except (ValueError, IndexError):
+        raise ValueError("could not determine image dimensions") from None
+
+    if width <= 0 or height <= 0:
+        raise ValueError("invalid image dimensions")
+
+    if width * height > MAX_PIXELS_JPEG:
+        raise ValueError(
+            f"image too large: {width}x{height} "
+            f"(maximum {MAX_PIXELS_JPEG} pixels)"
+        )
+
+    return width, height
 
 
 def _run_bytes(command, timeout=FFMPEG_TIMEOUT):
@@ -150,14 +190,7 @@ def run_codec_battle(data, target_bytes):
         with open(source, "wb") as stream:
             stream.write(data)
         # Validate input and obtain dimensions.
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-f", "image2", "-select_streams", "v:0",
-             "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", source],
-            capture_output=True, text=True, timeout=10
-        )
-        if probe.returncode != 0 or not probe.stdout.strip():
-            raise ValueError("uploaded file is not a supported image")
-        width, height = [int(x) for x in probe.stdout.strip().split("x")[:2]]
+        width, height = validate_image(data)
         jpeg_info = _best_size_encode(source, "jpeg", target_bytes, jpeg)
         jp2_info = _best_size_encode(source, "jp2", target_bytes, jp2)
         results = {}
@@ -254,10 +287,15 @@ class Handler(BaseHTTPRequestHandler):
         data = self._read_body()
         if data is None:
             return
+
         try:
+            validate_image(data)
             png = run_ffmpeg(data, video_filter)
+        except ValueError as exc:
+            return self._error(400, str(exc))
         except FFmpegFailed as exc:
             return self._error(422, f"ffmpeg failed: {exc}")
+
         self._send(200, png, "image/png")
 
 
