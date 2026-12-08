@@ -1,7 +1,7 @@
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 
 from app.schemas import Subsampling
-from app.uploads import read_image
+from app.uploads import MAX_PIXELS, read_image
 from services import ffmpeg_client
 from services.errors import FFmpegUnavailable
 from services.image import ImageProcessingError, chroma_subsample, resize_image
@@ -19,6 +19,8 @@ def resize(
     height: int = Form(..., ge=1, le=MAX_SIDE),
 ):
     """Resize the uploaded image to width x height and return it as PNG."""
+    if width * height > MAX_PIXELS:
+        raise HTTPException(status_code=422, detail=f"requested output too large: {width}x{height} (max {MAX_PIXELS} pixels)")
     data, _ = read_image(file)
     try:
         png = resize_image(data, width, height)

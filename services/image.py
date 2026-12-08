@@ -20,16 +20,25 @@ SUBSAMPLING_FORMATS = {
 
 
 def probe_size(data, max_pixels):
-    """Return (width, height) of an image in memory; raise if it is not an image."""
+    """Validate and fully decode an uploaded image."""
     try:
         with Image.open(io.BytesIO(data)) as img:
             width, height = img.size
-    except (UnidentifiedImageError, OSError) as exc:
-        raise ImageProcessingError("the uploaded file is not a valid image") from exc
+            img.verify()
+
+        with Image.open(io.BytesIO(data)) as img:
+            img.load()
+
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ImageProcessingError(
+            "the uploaded file is not a valid image"
+        ) from exc
+
     if width * height > max_pixels:
         raise ImageProcessingError(
             f"image too large: {width}x{height} (max {max_pixels} pixels)"
         )
+
     return width, height
 
 
