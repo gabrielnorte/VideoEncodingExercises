@@ -20,6 +20,7 @@ curl -i -F "file=@attacks_media/malformed_png_no_idat.png" \
 Expected secure behavior: a controlled 4xx response, not HTTP 500.
 
 *THIS ATTACK WAS SUCCESSFUL, REPORTED IN NoIdatAttackOutput.png (internal server error)*
+FIXED IN https://github.com/gabrielnorte/VideoEncodingExercises/commit/046b7778dfda7c07af535cdb96a29a8613462193
 
 ## 2. Resize output amplification
 
@@ -32,6 +33,7 @@ Expected secure behavior after a fix: reject output dimensions whose area exceed
 the configured output-pixel limit.
 
 *THIS ATTACK WAS SUCCESSFUL, REPORTED IN NoLimitImageResizeAttack.png*. This allows extremely large images to be built, which is not a desired effect
+FXIED IN https://github.com/gabrielnorte/VideoEncodingExercises/commit/9c943549da0f92bc3abc2f77a582668e3b22b565
 
 ## 3. API input-pixel limit
 
@@ -57,6 +59,7 @@ Expected secure behavior after a fix: reject the 25-megapixel input with 413.
 Before the fix, the service may accept it even though the API rejects it.
 
 *THIS ATTACK WAS SUCCESFUL, REPORTED IN DirectResizeSUccesfulAttack.png*
+FIXED IN https://github.com/gabrielnorte/VideoEncodingExercises/commit/f743b5dcfde1fbc3fcdcf094ccec7989d29ad127
 
 ## 5. JPEG/JPEG 2000 battle
 
