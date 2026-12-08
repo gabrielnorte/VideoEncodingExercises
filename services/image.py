@@ -29,7 +29,7 @@ def probe_size(data, max_pixels):
         with Image.open(io.BytesIO(data)) as img:
             img.load()
 
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, OSError, ValueError, IndexError) as exc:
         raise ImageProcessingError(
             "the uploaded file is not a valid image"
         ) from exc
