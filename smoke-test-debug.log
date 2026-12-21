@@ -1,0 +1,98 @@
++ set -Eeuo pipefail
++ API_URL=http://localhost:8000
++ FFMPEG_URL=http://localhost:8080
++ IMAGE_FILE=media/square.png
++ API_SERVICE=api
++ FFMPEG_SERVICE=ffmpeg
++ for tool in docker curl jq od tr wc
++ command -v docker
++ for tool in docker curl jq od tr wc
++ command -v curl
++ for tool in docker curl jq od tr wc
++ command -v jq
++ for tool in docker curl jq od tr wc
++ command -v od
++ for tool in docker curl jq od tr wc
++ command -v tr
++ for tool in docker curl jq od tr wc
++ command -v wc
++ docker compose version
++ [[ -f media/square.png ]]
+++ mktemp -d
++ TMP_DIR=/tmp/tmp.LpSyQS8vpW
++ trap cleanup EXIT
++ BODY=/tmp/tmp.LpSyQS8vpW/body
++ HEADERS=/tmp/tmp.LpSyQS8vpW/headers
++ OPENAPI=/tmp/tmp.LpSyQS8vpW/openapi.json
++ VIDEO=/tmp/tmp.LpSyQS8vpW/smoke-video.mp4
++ NO_AUDIO_VIDEO=/tmp/tmp.LpSyQS8vpW/smoke-video-noaudio.mp4
++ PASS_COUNT=0
++ SKIP_COUNT=0
++ FAIL_COUNT=0
++ printf '\n== Preflight ==\n'
+
+== Preflight ==
++ docker compose ps
+NAME                  IMAGE                      COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+practice_1-api-1      practice1-api              "uvicorn app.main:ap…"   api       5 minutes ago   Up 5 minutes (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+practice_1-ffmpeg-1   practice1-ffmpeg-service   "python3 /app/server…"   ffmpeg    5 minutes ago   Up 5 minutes (healthy)   127.0.0.1:8080->8080/tcp
++ expect_status 200 'FFmpeg service GET /health' http://localhost:8080/health
++ local expected=200 'label=FFmpeg service GET /health' actual
++ shift 2
+++ request_status http://localhost:8080/health
+++ local status
++++ curl --silent --show-error --connect-timeout 8 --max-time 300 --output /tmp/tmp.LpSyQS8vpW/body --write-out '%{http_code}' http://localhost:8080/health
+++ status=200
+++ printf %s 200
++ actual=200
++ [[ 200 == \2\0\0 ]]
++ pass 'FFmpeg service GET /health (HTTP 200)'
++ PASS_COUNT=1
++ printf 'PASS  %s\n' 'FFmpeg service GET /health (HTTP 200)'
+PASS  FFmpeg service GET /health (HTTP 200)
++ jq -e '.status == "ok"' /tmp/tmp.LpSyQS8vpW/body
++ expect_status 200 'FFmpeg service GET /version' http://localhost:8080/version
++ local expected=200 'label=FFmpeg service GET /version' actual
++ shift 2
+++ request_status http://localhost:8080/version
+++ local status
++++ curl --silent --show-error --connect-timeout 8 --max-time 300 --output /tmp/tmp.LpSyQS8vpW/body --write-out '%{http_code}' http://localhost:8080/version
+++ status=200
+++ printf %s 200
++ actual=200
++ [[ 200 == \2\0\0 ]]
++ pass 'FFmpeg service GET /version (HTTP 200)'
++ PASS_COUNT=2
++ printf 'PASS  %s\n' 'FFmpeg service GET /version (HTTP 200)'
+PASS  FFmpeg service GET /version (HTTP 200)
++ grep -qi '^ffmpeg version ' /tmp/tmp.LpSyQS8vpW/body
++ expect_status 200 'API GET /health' http://localhost:8000/health
++ local expected=200 'label=API GET /health' actual
++ shift 2
+++ request_status http://localhost:8000/health
+++ local status
++++ curl --silent --show-error --connect-timeout 8 --max-time 300 --output /tmp/tmp.LpSyQS8vpW/body --write-out '%{http_code}' http://localhost:8000/health
+++ status=200
+++ printf %s 200
++ actual=200
++ [[ 200 == \2\0\0 ]]
++ pass 'API GET /health (HTTP 200)'
++ PASS_COUNT=3
++ printf 'PASS  %s\n' 'API GET /health (HTTP 200)'
+PASS  API GET /health (HTTP 200)
++ jq -e '.status == "ok"' /tmp/tmp.LpSyQS8vpW/body
++ printf '\n== Generate test media ==\n'
+
+== Generate test media ==
++ docker compose exec -T api sh -lc 'ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc2=size=160x90:rate=12" \
+    -f lavfi -i "sine=frequency=880:sample_rate=44100" \
+    -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+    -c:a aac -b:a 64k -shortest -movflags +faststart \
+    /tmp/api-endpoint-smoke-test.mp4'
++ docker compose cp api:/tmp/api-endpoint-smoke-test.mp4 /tmp/tmp.LpSyQS8vpW/smoke-video.mp4
+ practice_1-api-1 Copying practice_1-api-1:/tmp/api-endpoint-smoke-test.mp4 to /tmp/tmp.LpSyQS8vpW/smoke-video.mp4
+Error response from daemon: Could not find the file /tmp/api-endpoint-smoke-test.mp4 in container bc2e113d41d6c2e1812910a9421edf4f3eb28c19897ccfd56f8543e7a7e614e1
++ cleanup
++ docker compose exec -T api sh -lc 'rm -f /tmp/api-endpoint-smoke-test.mp4 /tmp/api-endpoint-smoke-test-noaudio.mp4'
++ rm -rf /tmp/tmp.LpSyQS8vpW
