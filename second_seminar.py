@@ -1,20 +1,27 @@
 """Video processing API for the second seminar exercises."""
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
 import uuid
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 
 import ffmpeg
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 
-app = FastAPI()
-OUTPUT_DIR = Path(__file__).resolve().parent / "outputs" / "sem2"
+# The endpoints live on a router so the Docker API (app/main.py) can include them.
+# `app` (bottom of the file) keeps `uvicorn second_seminar:app` working on its own.
+router = APIRouter()
+# Inside the container the root filesystem is read-only, so the output root can be
+# redirected with VIDEO_OUTPUT_ROOT (docker-compose mounts a volume there).
+OUTPUT_ROOT = Path(os.getenv("VIDEO_OUTPUT_ROOT") or Path(__file__).resolve().parent / "outputs")
+OUTPUT_DIR = OUTPUT_ROOT / "sem2"
 CHROMA_FORMATS = {"yuv420p", "yuv422p", "yuv444p"}
 
 
@@ -27,9 +34,8 @@ def _save_upload(file: UploadFile) -> Path:
     return Path(temp.name)
 
 
-def _ffprobe_summary(path: Path) -> dict:
+def _ffprobe_summary_from_probe(probe: dict) -> dict:
     """Return compact ffprobe JSON fields for every stream."""
-    probe = ffmpeg.probe(str(path))
     fields = (
         "index", "codec_type", "codec_name", "profile", "level",
         "width", "height", "pix_fmt", "avg_frame_rate", "r_frame_rate",
@@ -47,6 +53,10 @@ def _ffprobe_summary(path: Path) -> dict:
             if key in probe.get("format", {})
         },
     }
+
+
+def _ffprobe_summary(path: Path) -> dict:
+    return _ffprobe_summary_from_probe(ffmpeg.probe(str(path)))
 
 
 def _video_stream(probe: dict) -> dict:
@@ -69,8 +79,69 @@ def _file_response(path: Path, filename: str) -> FileResponse:
     )
 
 
-@app.post("/resolution")
-@app.post("/chroma-subsample")
+
+def _fraction_to_float(value: str | None) -> float | None:
+    """Convert an FFprobe rate such as ``30000/1001`` to a float."""
+    if not value or value in {"0/0", "N/A"}:
+        return None
+    try:
+        rate = float(Fraction(value))
+    except (ValueError, ZeroDivisionError):
+        return None
+    return rate if rate > 0 else None
+
+
+@router.post("/video-info")
+def video_info(file: UploadFile = File(...)):
+    """Return standalone JSON metadata for an uploaded video (S2 exercise 4)."""
+    input_path = None
+    try:
+        input_path = _save_upload(file)
+        probe = ffmpeg.probe(str(input_path))
+        stream = _video_stream(probe)
+        container = probe.get("format", {})
+        fps_text = stream.get("avg_frame_rate") or stream.get("r_frame_rate")
+        fps = _fraction_to_float(fps_text)
+        duration_value = stream.get("duration") or container.get("duration")
+        bitrate_value = stream.get("bit_rate") or container.get("bit_rate")
+        try:
+            duration_seconds = float(duration_value) if duration_value is not None else None
+        except (TypeError, ValueError):
+            duration_seconds = None
+        try:
+            bitrate_bps = int(bitrate_value) if bitrate_value is not None else None
+        except (TypeError, ValueError):
+            bitrate_bps = None
+
+        return {
+            "filename": file.filename,
+            "container": container.get("format_name"),
+            "codec": stream.get("codec_name"),
+            "profile": stream.get("profile"),
+            "level": stream.get("level"),
+            "bitrate_bps": bitrate_bps,
+            "fps": fps,
+            "fps_raw": fps_text,
+            "pixel_format": stream.get("pix_fmt"),
+            "width": stream.get("width"),
+            "height": stream.get("height"),
+            "duration_seconds": duration_seconds,
+            "frame_count": int(stream["nb_frames"]) if str(stream.get("nb_frames", "")).isdigit() else None,
+            "stream_count": len(probe.get("streams", [])),
+            "streams": _ffprobe_summary_from_probe(probe)["streams"],
+        }
+    except HTTPException:
+        raise
+    except (ffmpeg.Error, ValueError, OSError) as exc:
+        raise HTTPException(status_code=422, detail="FFprobe could not read this video.") from exc
+    finally:
+        if input_path:
+            input_path.unlink(missing_ok=True)
+        file.file.close()
+
+
+@router.post("/resolution")
+@router.post("/chroma-subsample")
 def change_resolution_and_chroma(
     file: UploadFile = File(...),
     width: int | None = Form(None),
@@ -138,7 +209,7 @@ def change_resolution_and_chroma(
         file.file.close()
 
 
-@app.post("/package-bbb")
+@router.post("/package-bbb")
 def package_bbb(file: UploadFile = File(...)):
     """Return a 20-second MP4 with video plus AAC mono, MP3 stereo, and AC-3 tracks."""
     input_path = None
@@ -202,7 +273,7 @@ def package_bbb(file: UploadFile = File(...)):
         file.file.close()
 
 
-@app.post("/track-counter")
+@router.post("/track-counter")
 def track_counter(file: UploadFile = File(...)):
     """Count MP4 streams and return each track's type and codec via FFprobe."""
     if Path(file.filename or "").suffix.lower() != ".mp4":
@@ -243,7 +314,7 @@ def track_counter(file: UploadFile = File(...)):
         file.file.close()
 
 
-@app.post("/macroblocks-motion-vectors")
+@router.post("/macroblocks-motion-vectors")
 def macroblocks_motion_vectors(
     file: UploadFile = File(...),
     duration_seconds: int | None = Form(None),
@@ -296,7 +367,7 @@ def macroblocks_motion_vectors(
         file.file.close()
 
 
-@app.post("/yuv-histogram")
+@router.post("/yuv-histogram")
 def yuv_histogram(
     file: UploadFile = File(...),
     duration_seconds: int | None = Form(None),
@@ -348,15 +419,26 @@ def yuv_histogram(
         file.file.close()
 
 
-@app.post("/encode-bbb")
+@router.get("/encoded-video/{filename}")
+def download_encoded_video(filename: str):
+    """Download a previously generated GOP-explorer MP4 by its generated filename."""
+    # Restrict lookups to a plain generated filename; never accept caller-supplied paths.
+    if Path(filename).name != filename or not filename.endswith(".mp4"):
+        raise HTTPException(status_code=404, detail="Encoded video not found.")
+    path = (OUTPUT_DIR / filename).resolve()
+    if path.parent != OUTPUT_DIR.resolve() or not path.is_file():
+        raise HTTPException(status_code=404, detail="Encoded video not found.")
+    return FileResponse(path, media_type="video/mp4", filename=filename)
+
+
+@router.post("/encode-bbb")
 def encode_bbb(
     file: UploadFile = File(...),
     g: int = Form(60),
     bf: int = Form(3),
     duration_seconds: int | None = Form(None),
 ):
-    """Encode with configurable -g/-bf and return ordered frame types/sizes."""
-    """Encode with configurable -g/-bf and return ordered frame types/sizes."""
+    """Encode with configurable -g/-bf and return frame types, sizes and a download URL."""
     if g < 1 or g > 1000:
         raise HTTPException(400, "g must be between 1 and 1000 frames.")
     if bf < 0 or bf > 16:
@@ -366,7 +448,6 @@ def encode_bbb(
 
     input_path = None
     output_path = None
-    sequence_path = None
     try:
         input_path = _save_upload(file)
         probe = ffmpeg.probe(str(input_path))
@@ -389,7 +470,6 @@ def encode_bbb(
             command += ["-t", str(duration_seconds)]
         command += ["-movflags", "+faststart", str(output_path)]
         subprocess.run(command, check=True, capture_output=True, text=True)
-
 
         frame_result = subprocess.run(
             [
@@ -426,7 +506,7 @@ def encode_bbb(
             for display_index, (timestamp, _decode_index, frame) in enumerate(ordered)
         ]
         return {
-            "encoded_video": str(output_path.relative_to(Path(__file__).resolve().parent)),
+            "encoded_video_url": f"/encoded-video/{output_path.name}",
             "g": g,
             "bf": bf,
             "frame_order": "presentation_timestamp",
@@ -440,16 +520,16 @@ def encode_bbb(
     except HTTPException:
         if output_path:
             output_path.unlink(missing_ok=True)
-        if sequence_path:
-            sequence_path.unlink(missing_ok=True)
         raise
     except (ffmpeg.Error, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
         if output_path:
             output_path.unlink(missing_ok=True)
-        if sequence_path:
-            sequence_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="FFmpeg could not process this video.") from exc
     finally:
         if input_path:
             input_path.unlink(missing_ok=True)
         file.file.close()
+
+
+app = FastAPI()
+app.include_router(router)

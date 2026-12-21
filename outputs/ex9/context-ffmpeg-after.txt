@@ -1,0 +1,76 @@
+--progress is a global compose flag, better use `docker compose --progress xx build ...
+ Image practice1-ffmpeg-service Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 663B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 942B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#3 DONE 0.4s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 31B done
+#5 DONE 0.0s
+
+#6 [1/4] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#6 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#6 CACHED
+
+#7 [2/4] RUN apt-get update     && apt-get install -y --no-install-recommends ffmpeg python3     && rm -rf /var/lib/apt/lists/*     && useradd --system --no-create-home ffmpegsvc
+#7 0.235 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#7 0.295 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#7 0.323 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#7 0.330 Err:1 http://deb.debian.org/debian bookworm InRelease
+#7 0.330   At least one invalid signature was encountered.
+#7 0.357 Err:2 http://deb.debian.org/debian bookworm-updates InRelease
+#7 0.357   At least one invalid signature was encountered.
+#7 0.385 Err:3 http://deb.debian.org/debian-security bookworm-security InRelease
+#7 0.385   At least one invalid signature was encountered.
+#7 0.388 Reading package lists...
+#7 0.394 W: GPG error: http://deb.debian.org/debian bookworm InRelease: At least one invalid signature was encountered.
+#7 0.394 E: The repository 'http://deb.debian.org/debian bookworm InRelease' is not signed.
+#7 0.394 W: GPG error: http://deb.debian.org/debian bookworm-updates InRelease: At least one invalid signature was encountered.
+#7 0.394 E: The repository 'http://deb.debian.org/debian bookworm-updates InRelease' is not signed.
+#7 0.394 W: GPG error: http://deb.debian.org/debian-security bookworm-security InRelease: At least one invalid signature was encountered.
+#7 0.394 E: The repository 'http://deb.debian.org/debian-security bookworm-security InRelease' is not signed.
+#7 ERROR: process "/bin/sh -c apt-get update     && apt-get install -y --no-install-recommends ffmpeg python3     && rm -rf /var/lib/apt/lists/*     && useradd --system --no-create-home ffmpegsvc" did not complete successfully: exit code: 100
+------
+ > [2/4] RUN apt-get update     && apt-get install -y --no-install-recommends ffmpeg python3     && rm -rf /var/lib/apt/lists/*     && useradd --system --no-create-home ffmpegsvc:
+0.357   At least one invalid signature was encountered.
+0.385 Err:3 http://deb.debian.org/debian-security bookworm-security InRelease
+0.385   At least one invalid signature was encountered.
+0.388 Reading package lists...
+0.394 W: GPG error: http://deb.debian.org/debian bookworm InRelease: At least one invalid signature was encountered.
+0.394 E: The repository 'http://deb.debian.org/debian bookworm InRelease' is not signed.
+0.394 W: GPG error: http://deb.debian.org/debian bookworm-updates InRelease: At least one invalid signature was encountered.
+0.394 E: The repository 'http://deb.debian.org/debian bookworm-updates InRelease' is not signed.
+0.394 W: GPG error: http://deb.debian.org/debian-security bookworm-security InRelease: At least one invalid signature was encountered.
+0.394 E: The repository 'http://deb.debian.org/debian-security bookworm-security InRelease' is not signed.
+------
+Dockerfile:14
+
+--------------------
+
+  13 |     
+
+  14 | >>> RUN apt-get update \
+
+  15 | >>>     && apt-get install -y --no-install-recommends ffmpeg python3 \
+
+  16 | >>>     && rm -rf /var/lib/apt/lists/* \
+
+  17 | >>>     && useradd --system --no-create-home ffmpegsvc
+
+  18 |     
+
+--------------------
+
+failed to solve: process "/bin/sh -c apt-get update     && apt-get install -y --no-install-recommends ffmpeg python3     && rm -rf /var/lib/apt/lists/*     && useradd --system --no-create-home ffmpegsvc" did not complete successfully: exit code: 100
+

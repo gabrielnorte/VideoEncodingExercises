@@ -1,0 +1,6 @@
+10:    image: practice1-api
+21:    pull_policy: build
+45:    image: practice1-ffmpeg-service
+56:    pull_policy: build
+{"com.docker.compose.project":"practice_1","com.docker.compose.service":"api","com.docker.compose.version":"5.8.1","org.opencontainers.image.description":"Practice 1 FastAPI application","org.opencontainers.image.title":"practice1-api"}
+{"com.docker.compose.project":"practice_1","com.docker.compose.service":"ffmpeg","com.docker.compose.version":"5.8.1","org.opencontainers.image.description":"Practice 1 FFmpeg HTTP service","org.opencontainers.image.title":"practice1-ffmpeg-service"}

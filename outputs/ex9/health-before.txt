@@ -1,0 +1,2 @@
+api: status=running health=not-configured
+ffmpeg: status=running health=healthy

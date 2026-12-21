@@ -1,0 +1,57 @@
+--progress is a global compose flag, better use `docker compose --progress xx build ...
+ Image practice1-api Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.16kB done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.02kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 0.4s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 142B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 1.01kB done
+#5 DONE 0.0s
+
+#6 [base 1/7] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#6 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.0s done
+#6 DONE 0.0s
+
+#7 [base 3/7] WORKDIR /code
+#7 CACHED
+
+#8 [base 5/7] RUN pip install --no-cache-dir -r requirements.txt
+#8 CACHED
+
+#9 [base 2/7] RUN apt-get update     && apt-get install -y --no-install-recommends ffmpeg     && rm -rf /var/lib/apt/lists/*
+#9 CACHED
+
+#10 [base 6/7] COPY app ./app
+#10 CACHED
+
+#11 [base 4/7] COPY requirements.txt .
+#11 CACHED
+
+#12 [base 7/7] COPY services ./services
+#12 CACHED
+
+#13 exporting to image
+#13 exporting layers done
+#13 exporting manifest sha256:af78433f523649d90266e1fd62952ac8a68388e5fa07b8588509f06d3e57f490 done
+#13 exporting config sha256:de83c3756256d0b5ccfbe23170e83f4446e10f3c489c94ffcbc3285e8a64b616 done
+#13 exporting attestation manifest sha256:1dfa67ef031de3c1307b1f9c0e7a533ae1a369519846de0fd7748090db118eeb
+#13 exporting attestation manifest sha256:1dfa67ef031de3c1307b1f9c0e7a533ae1a369519846de0fd7748090db118eeb 0.0s done
+#13 exporting manifest list sha256:d47355ada622d2a311efe2a2d0319dd121b88f8e5cbfca2e729d13e828e87da9 0.0s done
+#13 naming to docker.io/library/practice1-api:latest done
+#13 unpacking to docker.io/library/practice1-api:latest done
+#13 DONE 0.2s
+
+#14 resolving provenance for metadata file
+#14 DONE 0.0s
+ Image practice1-api Built 

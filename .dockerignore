@@ -1,0 +1,20 @@
+# Deny everything by default
+*
+
+# Allow only files and directories needed by Dockerfile COPY instructions
+!requirements.txt
+!requirements-dev.txt
+!pytest.ini
+!app
+!services
+!second_seminar.py
+!third_seminar.py
+!tests
+!ffmpeg_ex5/server.py
+
+# Exclude nested Python caches
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+!scripts/
+!scripts/check_ffmpeg_capabilities.py
