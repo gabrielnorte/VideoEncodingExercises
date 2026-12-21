@@ -1,0 +1,15 @@
+2026-12-08T13:12:50+01:00
+Client: Docker Engine - Community
+ Version:           29.10.1
+ API version:       1.57
+ Go version:        go1.27.4
+ Git commit:        c48360f
+ Built:             Tue Nov 24 19:44:17 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+Docker Compose version v5.8.1
+ M prompts.md
+?? AI_REVIEW.md
+?? ex9_shell.md
+?? outputs/ex9/

@@ -1,0 +1,60 @@
+--progress is a global compose flag, better use `docker compose --progress xx build ...
+ Image practice1-api Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.16kB done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.50kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 0.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 317B done
+#4 DONE 0.0s
+
+#5 [base 1/7] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#5 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.0s done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 transferring context: 917B done
+#6 DONE 0.0s
+
+#7 [base 3/7] WORKDIR /code
+#7 CACHED
+
+#8 [base 5/7] RUN pip install --no-cache-dir -r requirements.txt
+#8 CACHED
+
+#9 [base 2/7] RUN apt-get update     && apt-get install -y --no-install-recommends ffmpeg     && rm -rf /var/lib/apt/lists/*
+#9 CACHED
+
+#10 [base 7/7] COPY services ./services
+#10 CACHED
+
+#11 [base 4/7] COPY requirements.txt .
+#11 CACHED
+
+#12 [base 6/7] COPY app ./app
+#12 CACHED
+
+#13 [runtime 1/1] RUN useradd --system --uid 10001 --no-create-home     --shell /usr/sbin/nologin appuser
+#13 CACHED
+
+#14 exporting to image
+#14 exporting layers done
+#14 exporting manifest sha256:a6224f01174a92ae02372c883a8fbafc8b68fcf686f848a2dc3e9ac7c7217177 done
+#14 exporting config sha256:6b4ffba720345b59253802de298798a6e1d069da6f5994ee8cac4f576b2ba225 done
+#14 exporting attestation manifest sha256:6485312839344a079fc2c87fd1ce53cfcf21553592f113846ff994bc75f97348
+#14 exporting attestation manifest sha256:6485312839344a079fc2c87fd1ce53cfcf21553592f113846ff994bc75f97348 0.0s done
+#14 exporting manifest list sha256:b3b6928980414f641ad66375bcdef80d2c5fc4453e00401fa11ba3a6bfa759d3 0.0s done
+#14 naming to docker.io/library/practice1-api:latest done
+#14 unpacking to docker.io/library/practice1-api:latest done
+#14 DONE 0.1s
+
+#15 resolving provenance for metadata file
+#15 DONE 0.0s
+ Image practice1-api Built 

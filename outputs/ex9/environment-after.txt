@@ -1,0 +1,250 @@
+2026-12-08T14:19:51+01:00
+Client: Docker Engine - Community
+ Version:           29.10.1
+ API version:       1.57
+ Go version:        go1.27.4
+ Git commit:        c48360f
+ Built:             Tue Nov 24 19:44:17 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Engine - Community
+ Engine:
+  Version:          29.10.1
+  API version:      1.57 (minimum version 1.40)
+  Go version:       go1.27.4
+  Git commit:       54cd494
+  Built:            Tue Nov 24 19:44:40 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.4.2
+  GitCommit:        b7a25261e029d68978bbf290df0a62fc819b3c51
+ runc:
+  Version:          1.5.3
+  GitCommit:        v1.5.3-0-g46365c62
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+Docker Compose version v5.8.1
+ M .dockerignore
+ M .gitignore
+ M Dockerfile
+ M docker-compose.yml
+ M ffmpeg_ex5/Dockerfile
+ M prompts.md
+?? AI_REVIEW.md
+?? ex9_shell.md
+diff --git a/.dockerignore b/.dockerignore
+index 942d905..6596e02 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -1,10 +1,16 @@
+-__pycache__/
+-*.pyc
+-.pytest_cache/
+-.venv/
+-VideoEncodingEnv/
+-.git/
+-outputs/
+-media/
+-ffmpeg_ex2/
+-scripts/
++# Deny everything by default
++*
++
++# Allow only files and directories needed by Dockerfile COPY instructions
++!requirements.txt
++!requirements-dev.txt
++!pytest.ini
++!app
++!services
++!tests
++!ffmpeg_ex5/server.py
++
++# Exclude nested Python caches
++**/__pycache__
++**/*.pyc
++**/.pytest_cache
+diff --git a/.gitignore b/.gitignore
+index 9b7268c..2b2fee9 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,27 +1,19 @@
+-# Build and Release Folders
+-bin-debug/
+-bin-release/
+-[Oo]bj/
+-[Bb]in/
++# Python
++__pycache__/
++*.py[cod]
++.pytest_cache/
++.coverage
++htmlcov/
+ 
+-# Other files and folders
+-.settings/
+-#Exclude environment files
+-VideoEncodingEnv
++# Virtual environments
+ .venv/
++VideoEncodingEnv/
+ 
+-# Executables
+-*.swf
+-*.air
+-*.ipa
+-*.apk
+-
++# Environment files and secrets
++.env
++.env.*
++*.pem
++*.key
+ 
+-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
+-# should NOT be excluded as they contain compiler settings and other important
+-# information for Eclipse / Flash Builder.
+-
+-# Python caches
+-__pycache__/
+-*.pyc
+-.pytest_cache/
++# Generated outputs
++outputs/
+diff --git a/Dockerfile b/Dockerfile
+index f65bfe0..1e74d7a 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,8 +1,13 @@
+ # ---------- base: system deps + Python deps + code ----------
+ FROM python:3.12-slim AS base
+ 
++LABEL org.opencontainers.image.title="practice1-api" \
++      org.opencontainers.image.description="Practice 1 FastAPI application"
++
+ ENV PYTHONUNBUFFERED=1 \
+-    MPLBACKEND=Agg
++    PYTHONDONTWRITEBYTECODE=1 \
++    MPLBACKEND=Agg \
++    MPLCONFIGDIR=/tmp/matplotlib
+ 
+ # ffmpeg binary is required by services/color.py (ffmpeg-python wrapper)
+ RUN apt-get update \
+@@ -23,12 +28,21 @@ FROM base AS test
+ COPY requirements-dev.txt pytest.ini ./
+ RUN pip install --no-cache-dir -r requirements-dev.txt
+ COPY tests ./tests
+-COPY ffmpeg_ex5/server.py ./ffmpeg_ex5/server.py 
++COPY ffmpeg_ex5/server.py ./ffmpeg_ex5/server.py
+ 
+ CMD ["pytest", "-v", "--cov=app", "--cov=services", "--cov-report=term-missing", "--cov-fail-under=70"]
++
+ # ---------- runtime: the API (last stage = default target) ----------
+ FROM base AS runtime
+ 
++RUN useradd --system --uid 10001 --no-create-home \
++    --shell /usr/sbin/nologin appuser
++
++USER 10001:10001
++
+ EXPOSE 8000
+ 
++HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
++    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
++
+ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+diff --git a/docker-compose.yml b/docker-compose.yml
+index a0d8908..e76a510 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,10 +1,34 @@
+ # Two containers: the API and an FFmpeg container that runs an HTTP server.
+ # The API sends images to http://ffmpeg:8080 (compose DNS: "ffmpeg" = service name)
+ # and gets the processed PNG back in the HTTP response.
++
++x-hardening: &hardening
++  init: true
++  read_only: true
++  tmpfs:
++    - /tmp
++  cap_drop:
++    - ALL
++  security_opt:
++    - no-new-privileges:true
++  logging:
++    driver: json-file
++    options:
++      max-size: "10m"
++      max-file: "3"
++  restart: unless-stopped
++
+ services:
+   ffmpeg:
++    <<: *hardening
+     build: ./ffmpeg_ex5
+     image: practice1-ffmpeg-service
++    pull_policy: build
++    tmpfs:
++      - /tmp:size=256m
++    mem_limit: 1g
++    cpus: 2
++    pids_limit: 256
+     # Published on localhost only so you can curl it directly in ex5_shell.md.
+     # The API does not need this: it reaches the service through the compose network.
+     ports:
+@@ -15,13 +39,17 @@ services:
+       timeout: 3s
+       retries: 10
+       start_period: 2s
+-    restart: unless-stopped
+ 
+   api:
++    <<: *hardening
+     build:
+       context: .
+       target: runtime
+     image: practice1-api
++    pull_policy: build
++    mem_limit: 512m
++    cpus: 1
++    pids_limit: 128
+     ports:
+       - "8000:8000"
+     environment:
+@@ -29,7 +57,6 @@ services:
+     depends_on:
+       ffmpeg:
+         condition: service_healthy   # start the API only once the FFmpeg server answers /health
+-    restart: unless-stopped
+ 
+   test:
+     build:
+@@ -37,4 +64,4 @@ services:
+       target: test
+     image: practice1-test
+     profiles:
+-      - test
+\ No newline at end of file
++      - test
+diff --git a/ffmpeg_ex5/Dockerfile b/ffmpeg_ex5/Dockerfile
+index 217726e..c181609 100644
+--- a/ffmpeg_ex5/Dockerfile
++++ b/ffmpeg_ex5/Dockerfile
+@@ -2,7 +2,14 @@
+ # Same base as the exercise-2 image (Debian + ffmpeg) plus Python for the server.
+ FROM debian:bookworm-slim
+ 
+-ENV PYTHONUNBUFFERED=1
++LABEL org.opencontainers.image.title="practice1-ffmpeg-service" \
++      org.opencontainers.image.description="Practice 1 FFmpeg HTTP service"
++
++ENV PYTHONUNBUFFERED=1 \
++    PYTHONDONTWRITEBYTECODE=1
++
++HEALTHCHECK --interval=10s --timeout=3s --start-period=3s --retries=3 \
++    CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+ 
+ RUN apt-get update \
+     && apt-get install -y --no-install-recommends ffmpeg python3 \

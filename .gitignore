@@ -21,4 +21,24 @@ VideoEncodingEnv
 # should NOT be excluded as they contain compiler settings and other important
 # information for Eclipse / Flash Builder.
 
+# Generated video files (course instructions: keep media out of GitHub)
 *.mp4
+*.mkv
+*.mov
+*.avi
+
+# --- Added from P1_Main (Docker framework) ---
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment files and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# NOTE: outputs/ is intentionally NOT ignored: the seminar and exercise outputs are tracked.

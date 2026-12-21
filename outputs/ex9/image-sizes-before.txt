@@ -1,0 +1,5 @@
+2026-12-08T13:14:50+01:00
+REPOSITORY                 TAG       IMAGE ID       SIZE
+practice1-test             latest    9616779ed0b3   1.34GB
+practice1-api              latest    df4f91c2b95e   1.32GB
+practice1-ffmpeg-service   latest    1f6c1c1c2f6d   809MB

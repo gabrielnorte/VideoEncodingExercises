@@ -1,0 +1,3 @@
+[practice1-api:latest] ID=sha256:c4608964e34193cfd4a1160a87ba3cfb6f5d32900e025cf544d4e0a0198acba8 Size=1307381428 bytes
+[practice1-ffmpeg-service:latest] ID=sha256:1f21423643cd144b76215a2a99d6aecd38326a774ceba5976e3fc7a36c4f0f09 Size=809141484 bytes
+[practice1-test:latest] ID=sha256:9616779ed0b31dd3e64d60fc7301af372352438777f802ddf09a2a69b8443436 Size=1340873462 bytes

@@ -1,0 +1,78 @@
+# Two containers: the API and an FFmpeg container that runs an HTTP server.
+# The API sends images to http://ffmpeg:8080 (compose DNS: "ffmpeg" = service name)
+# and gets the processed PNG back in the HTTP response.
+
+x-hardening: &hardening
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  restart: unless-stopped
+
+services:
+  ffmpeg:
+    <<: *hardening
+    build: ./ffmpeg_ex5
+    image: practice1-ffmpeg-service
+    pull_policy: build
+    tmpfs:
+      - /tmp:size=256m
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    # Published on localhost only so you can curl it directly in ex5_shell.md.
+    # The API does not need this: it reaches the service through the compose network.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+
+  api:
+    <<: *hardening
+    build:
+      context: .
+      target: runtime
+    image: practice1-api
+    pull_policy: build
+    # Raised from 512m / 1 cpu / 128 pids: the seminar 2 / 3 endpoints encode video
+    # (x264, x265, VP9, AV1) and need more memory and threads than the image endpoints.
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=1g   # uploaded videos are spooled here before FFmpeg reads them
+    ports:
+      - "8000:8000"
+    environment:
+      FFMPEG_URL: http://ffmpeg:8080
+    volumes:
+      # Videos produced by the seminar 2 / 3 endpoints (root filesystem is read-only).
+      # Copy them out with: docker compose cp api:/code/outputs ./outputs_docker
+      - video_outputs:/code/outputs
+    depends_on:
+      ffmpeg:
+        condition: service_healthy   # start the API only once the FFmpeg server answers /health
+
+  test:
+    build:
+      context: .
+      target: test
+    image: practice1-test
+    profiles:
+      - test
+
+volumes:
+  video_outputs:

@@ -1,0 +1,111 @@
+--progress is a global compose flag, better use `docker compose --progress xx build ...
+ Image practice1-ffmpeg-service Building 
+ Image practice1-api Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.18kB done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.02kB done
+#2 DONE 0.0s
+
+#3 [ffmpeg internal] load build definition from Dockerfile
+#3 transferring dockerfile: 587B done
+#3 DONE 0.0s
+
+#4 [ffmpeg internal] load metadata for docker.io/library/debian:bookworm-slim
+#4 ...
+
+#5 [api internal] load metadata for docker.io/library/python:3.12-slim
+#5 DONE 0.7s
+
+#4 [ffmpeg internal] load metadata for docker.io/library/debian:bookworm-slim
+#4 DONE 0.7s
+
+#6 [api internal] load .dockerignore
+#6 transferring context: 142B done
+#6 DONE 0.0s
+
+#7 [ffmpeg internal] load .dockerignore
+#7 transferring context: 2B done
+#7 DONE 0.0s
+
+#8 [ffmpeg internal] load build context
+#8 transferring context: 31B done
+#8 DONE 0.0s
+
+#9 [api internal] load build context
+#9 transferring context: 1.01kB done
+#9 DONE 0.0s
+
+#10 [api base 1/7] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#10 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.1s done
+#10 DONE 0.1s
+
+#11 [ffmpeg 1/4] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#11 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.1s done
+#11 DONE 0.1s
+
+#12 [api base 2/7] RUN apt-get update     && apt-get install -y --no-install-recommends ffmpeg     && rm -rf /var/lib/apt/lists/*
+#12 CACHED
+
+#13 [api base 4/7] COPY requirements.txt .
+#13 CACHED
+
+#14 [api base 3/7] WORKDIR /code
+#14 CACHED
+
+#15 [api base 6/7] COPY app ./app
+#15 CACHED
+
+#16 [api base 5/7] RUN pip install --no-cache-dir -r requirements.txt
+#16 CACHED
+
+#17 [ffmpeg 3/4] WORKDIR /app
+#17 CACHED
+
+#18 [ffmpeg 2/4] RUN apt-get update     && apt-get install -y --no-install-recommends ffmpeg python3     && rm -rf /var/lib/apt/lists/*     && useradd --system --no-create-home ffmpegsvc
+#18 CACHED
+
+#19 [api base 7/7] COPY services ./services
+#19 CACHED
+
+#20 [ffmpeg 4/4] COPY server.py .
+#20 CACHED
+
+#21 [ffmpeg] exporting to image
+#21 exporting layers done
+#21 exporting manifest sha256:d0fbd0e5c4b2aeb3fbb183804e7310dec745466190dccfa5a332a132bb19484c 0.0s done
+#21 exporting config sha256:93e1744e5eac543eb5834935c5e3699d25b2a4c872b73009189cd7e4fd6654e2 0.0s done
+#21 exporting attestation manifest sha256:45a8e7a53475683941794ec8ca652a255b9078181d79da7a31460c633eb05582
+#21 exporting attestation manifest sha256:45a8e7a53475683941794ec8ca652a255b9078181d79da7a31460c633eb05582 0.1s done
+#21 exporting manifest list sha256:1f6c1c1c2f6d5fbdbed2c69159d716b44db2cda9205ca43195e0dfcf82cf7f5a
+#21 ...
+
+#22 [api] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:61e656094451263e64976f23b073ac31ecbab570a4bf48cb51b8d8cd0f72166d 0.0s done
+#22 exporting config sha256:8f6423ca3b26a4ef41b50a5db23895381b68c5934cce3b8052a47b61f23fa10e 0.0s done
+#22 exporting attestation manifest sha256:105123c2635d7d148994be0201dd38246ecd6ecdd89ff03819ca6afe5bb0cd5f 0.1s done
+#22 exporting manifest list sha256:df4f91c2b95e07ca278ad78b5dc7bffb045c95c91285b23431905afd907fcd7b 0.1s done
+#22 naming to docker.io/library/practice1-api:latest 0.0s done
+#22 unpacking to docker.io/library/practice1-api:latest 0.0s done
+#22 DONE 0.3s
+
+#21 [ffmpeg] exporting to image
+#21 exporting manifest list sha256:1f6c1c1c2f6d5fbdbed2c69159d716b44db2cda9205ca43195e0dfcf82cf7f5a 0.1s done
+#21 naming to docker.io/library/practice1-ffmpeg-service:latest done
+#21 unpacking to docker.io/library/practice1-ffmpeg-service:latest
+#21 ...
+
+#23 [api] resolving provenance for metadata file
+#23 DONE 0.0s
+
+#21 [ffmpeg] exporting to image
+#21 unpacking to docker.io/library/practice1-ffmpeg-service:latest 4.2s done
+#21 DONE 4.5s
+
+#24 [ffmpeg] resolving provenance for metadata file
+#24 DONE 0.0s
+ Image practice1-api Built 
+ Image practice1-ffmpeg-service Built 

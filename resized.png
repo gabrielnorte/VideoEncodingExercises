@@ -1,0 +1,7 @@
+HTTP/1.1 422 Unprocessable Entity
+date: Tue, 08 Dec 2026 23:23:52 GMT
+server: uvicorn
+content-length: 72
+content-type: application/json
+
+{"detail":"requested output too large: 6000x6000 (max 16000000 pixels)"}

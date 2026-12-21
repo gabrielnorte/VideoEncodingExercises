@@ -1,0 +1,6 @@
+.gitignore:13:.env	.env
+.gitignore:14:.env.*	.env.local
+.gitignore:15:*.pem	example.pem
+.gitignore:16:*.key	example.key
+.gitignore:5:.coverage	.coverage
+.gitignore:6:htmlcov/	htmlcov/index.html
