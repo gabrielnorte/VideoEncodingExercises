@@ -140,63 +140,39 @@ flowchart TB
 
 ```text
 practice_1/
-├── app/
-│   ├── main.py                    # FastAPI app and router registration
-│   ├── schemas.py                 # Pydantic request/response models
-│   ├── uploads.py                 # Image validation and upload limits
-│   └── routers/
-│       ├── __init__.py
-│       ├── health.py              # GET /health
-│       ├── color.py               # POST /color/rgb-to-yuv
-│       ├── image.py               # POST /image/resize, /image/chroma
-│       ├── jpeg.py                # POST /jpeg/encode
-│       ├── ffmpeg.py              # GET /ffmpeg/version
-│       └── dwt_battle.py          # POST /dwt/jpeg-battle
-├── services/
-│   ├── __init__.py                # Public service exports
-│   ├── color.py                   # ColorTranslator and rgb_to_yuv()
-│   ├── image.py                   # Local FFmpeg image operations / remote dispatch
-│   ├── dct.py                     # DCT, quantisation, zig-zag and run-length coding
-│   ├── jpeg.py                    # Seminar mini-JPEG implementation
-│   ├── wavelet.py                 # DiscreteWaveletTransform
-│   ├── dwt.py                     # DWTCodec and LL/LH/HL/HH coefficients
-│   ├── metrics.py                 # MSE and PSNR helpers
-│   ├── ffmpeg_client.py            # HTTP client for the FFmpeg service
-│   └── errors.py                  # Shared processing/service exceptions
-├── tests/
-│   ├── conftest.py
-│   ├── test_health.py
-│   ├── test_color.py
-│   ├── test_color_endpoint.py
-│   ├── test_dct.py
-│   ├── test_jpeg.py
-│   ├── test_jpeg_endpoint.py
-│   ├── test_wavelet.py
-│   ├── test_metrics.py
-│   ├── test_image_endpoints.py
-│   ├── test_ffmpeg_service.py
-│   └── test_dwt_battle.py
-├── ffmpeg_ex5/
-│   ├── Dockerfile                  # FFmpeg + Python HTTP server image
-│   └── server.py                   # HTTP interface to FFmpeg
+├── app/                            # FastAPI application and routers
+├── services/                       # Image, colour, DCT, JPEG and wavelet logic
+├── tests/                          # API and service tests
 ├── ffmpeg_ex2/                     # Earlier standalone FFmpeg exercise
-├── scripts/seminar1_demo.py        # Seminar 1 demonstration script
-├── media/square.png                # Sample image used by examples
+├── ffmpeg_ex5/                     # FFmpeg HTTP service and its image
+├── scripts/                        # Runnable demos and developer utilities
+├── media/                          # Sample inputs
 ├── outputs/                        # Existing exercise outputs
+├── docs/
+│   ├── ai/                          # AI context, reviews, attacks and prompts
+│   ├── architecture/                # Architecture diagrams
+│   ├── contributing/                # Issue and PR checklist
+│   ├── exercises/
+│   │   └── practice-1/shell-scripts/ # Shell walkthroughs for exercises 3–9
+│   ├── metrics/                     # Code and test metrics
+│   └── Ex4*.png                     # Existing endpoint screenshots
+├── first_seminar.py                # Seminar 1 implementation
+├── second_seminar.py               # Seminar 2 standalone API
+├── third_seminar.py                # Seminar 2 + 3 standalone API
+├── main.py                         # Seminar 1 compatibility entry point
 ├── Dockerfile                      # API base, test and runtime stages
 ├── docker-compose.yml              # API + FFmpeg orchestration
-├── requirements.txt
-├── requirements-dev.txt
+├── requirements*.txt
 ├── pytest.ini
-├── ex3_testing_shell.md
-├── ex4_shell.md
-├── ex5_shell.md
-├── ex6_shell.md
-├── ex7_shell.md
-└── README
+└── README.md
 ```
 
 `ffmpeg_ex2/` is retained as the earlier standalone FFmpeg exercise. The Compose FFmpeg service is built from `ffmpeg_ex5/`.
+
+Python module paths and launch commands remain unchanged. Documentation is grouped by topic: [AI/project notes](docs/ai/),
+[architecture](docs/architecture/), [contributor checklist](docs/contributing/GithubIssue_PRCheck.md),
+[exercise shell guides](docs/exercises/practice-1/shell-scripts/), and [code metrics](docs/metrics/CODE_METRICS.md).
+Run the shell walkthrough commands from the repository root; their example paths are root-relative.
 
 ## 4. Requirements
 
