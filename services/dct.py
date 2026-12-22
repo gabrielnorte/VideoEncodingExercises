@@ -1,6 +1,17 @@
 """8x8 block DCT, quantisation, zig-zag scan and run-length coding (JPEG building blocks)."""
+from itertools import groupby
+
 import numpy as np
 import scipy.fftpack
+
+
+def _zigzag_indices():
+    for diagonal in range(15):
+        first_row = max(0, diagonal - 7)
+        last_row = min(diagonal, 7)
+        rows = range(last_row, first_row - 1, -1) if diagonal % 2 == 0 else range(first_row, last_row + 1)
+        for row in rows:
+            yield row, diagonal - row
 
 
 class DCTTranslator:
@@ -70,120 +81,33 @@ class DCTTranslator:
         return self.block
 
     def zigzag(self):
-
-        values = []
-        i = 0
-        j = 0
-        #Flags for proper traversal
-        # Track direction of the diagonal movement (to know when to apply bounds)
-        up = True
-        while len(values) < 64:
-            values.append(self.block[i][j])
-            
-            if up:
-                if j == len(self.block[0])-1: #If at a bound, move down instead of diagonally
-                    i += 1
-                    up = False
-                elif i == 0:
-                    j += 1
-                    up = False
-                else:
-                    i -= 1
-                    j += 1
-
-            else:
-                if i == len(self.block)-1: #If at the bottom of the matrix, set up to True and go up
-                    j += 1
-                    up = True
-                elif j == 0:
-                    i += 1
-                    up = True
-                else: #Move diagonally down (up == False)
-                    i += 1
-                    j -= 1
-
-            if i >= len(self.block) or j >= len(self.block[0]):
-                break
-
-        return values
+        return [self.block[row, column] for row, column in _zigzag_indices()]
 
     def inverse_zigzag(self):
-        # Traverse in zig zag and put them linearly
-        read_matrix =  [[0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0],
-                        [0, 0, 0, 0, 0, 0, 0, 0]]
-        
-        # Linear indices for traversal 
-        i = 0
-        j = 0
-        #Flags for proper traversal
-        # Track direction of the diagonal movement (to know when to apply bounds)
+        values = list(self.block)
+        if len(values) != 64:
+            raise ValueError("Zigzag data must contain 64 coefficients")
 
-        set_values = 0 #Counts how many matrix values have already been set
-
-        up = True
-        while set_values < 64:
-            read_matrix[i][j] = self.block[set_values]
-            if up:
-                if j == len(read_matrix[0])-1: #If at a bound, move down instead of diagonally
-                    i += 1
-                    up = False
-                elif i == 0:
-                    j += 1
-                    up = False
-                else:
-                    i -= 1
-                    j += 1
-
-            else:
-                if i == len(read_matrix)-1: #If at the bottom of the matrix, set up to True and go up
-                    j += 1
-                    up = True
-                elif j == 0:
-                    i += 1
-                    up = True
-                else: #Move diagonally down (up == False)
-                    i += 1
-                    j -= 1
-
-            set_values+=1
-
-            if i >= len(read_matrix) or j >= len(read_matrix[0]):
-                break
-
-        return read_matrix #Contains the ordered list of the dct coefficients
+        matrix = [[0] * 8 for _ in range(8)]
+        for value, (row, column) in zip(values, _zigzag_indices()):
+            matrix[row][column] = value
+        return matrix
 
     @staticmethod
     def runlengthencoder(val_list):
-        output = [] #The size will input be the amount of unique elements * 2
-        i = 0
-        while (i in range(len(val_list))):
-            j = i
-            counter = 0
-            #print("i", i)
-            while (j in range(len(val_list)) and val_list[i] == val_list[j]): #Second loop to check if next values are the same as the reference value val[i]
-                j+=1
-                counter+=1
-            output.append(val_list[i]) #First store value
-            output.append(counter) # Then store repetitions
-            i = j
+        output = []
+        for value, group in groupby(val_list):
+            output.extend((value, sum(1 for _ in group)))
         return output
 
     @staticmethod
     def runlengthdecoder(val_list):
         output = []
-        i = 0
-        while i in range(len(val_list)):
-            #First get amount
-            amount = val_list[i+1]
-            #Value to repeat
-            num = val_list[i]
-            for j in range(amount):
-                output.append(num) #Appends num amount times
-            i += 2
+        if len(val_list) % 2:
+            raise ValueError("RLE data must contain value/count pairs")
+
+        for value, count in zip(val_list[::2], val_list[1::2]):
+            if not isinstance(count, (int, np.integer)) or count < 1:
+                raise ValueError("RLE counts must be positive integers")
+            output.extend([value] * count)
         return output
