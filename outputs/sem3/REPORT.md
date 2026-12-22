@@ -39,5 +39,12 @@ The second one was that it tried to packet the vp8 encoded video into an mp4 con
 
 For some reason the vp8 fared very bad, its VMAF score is very low. H.265, AV1 and VP9 all score quite high, while AV1 is the fastest encoding and H.265 has the lowest file size. VP9 looses in both of those aspects. This means that AV1 makes more sense for online encodings, while for storage H.265 may be a better alternative.
 
-### Ex. 4:
 
+### AI page: 
+
+In our case we are reluctant to work with too much AI. In the case of the seminars done in this course, we think there was too much allowed use.
+We know that nowadays it is an important part of work culture, but when it comes to university it is still important to understand the concepts and code.
+In this way one can still learn to understand code with different libraries. Only then, do we think that one can actually work faster.
+In a real job we would follow a similar philosophy, as we would not feel good delivering something that we have no idea how it was implemented.
+Of course as said it would still be necessary. There are some important checks it can do and for testing it is amazing. It is very good at finding errors.
+So to sum up we would use it for testing and also as a bystander for coding. 
