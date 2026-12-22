@@ -26,6 +26,9 @@ VideoEncodingEnv
 *.mkv
 *.mov
 *.avi
+# Exclude videos of streaming results from P2 exercise 5
+!outputs/sem3/Ex5StreamingVideos/BBBVideoLadderChanges.mp4
+!outputs/sem3/Ex5StreamingVideos/StaticFrameLadderChange.mp4
 
 # --- Added from P1_Main (Docker framework) ---
 # Python

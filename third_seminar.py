@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import threading
 import time
@@ -8,8 +9,8 @@ from pathlib import Path
 from typing import Literal
 
 import ffmpeg
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
 
 from second_seminar import (
     OUTPUT_ROOT,
@@ -25,6 +26,9 @@ OUTPUT_DIR = OUTPUT_ROOT / "sem3"
 # A single-process lock: this API process runs only one ladder job at a time.
 ENCODING_LADDER_LOCK = threading.Lock()
 ENCODING_LADDER_TIMEOUT_SECONDS = 600
+DASH_PACKAGING_TIMEOUT_SECONDS = 600
+DASH_SEGMENT_DURATION_SECONDS = 4
+DASH_PLAYER_SCRIPT = Path(__file__).resolve().parent / "app" / "static" / "shaka-player.compiled.js"
 
 CODEC_ARGS = {
     "vp8": ["-c:v", "libvpx", "-crf", "30", "-b:v", "0"],
@@ -257,6 +261,13 @@ def encoding_ladder(file: UploadFile = File(...)):
         ENCODING_LADDER_LOCK.release()
 
 
+@router.get("/encoding-ladder/dash-player.js")
+def dash_player_script():
+    if not DASH_PLAYER_SCRIPT.is_file():
+        raise HTTPException(500, detail="The DASH player library is missing.")
+    return FileResponse(DASH_PLAYER_SCRIPT, media_type="application/javascript")
+
+
 @router.get("/encoding-ladder/{filename}")
 def download_ladder_rendition(filename: str):
     """Download a rendition produced by the encoding-ladder endpoint."""
@@ -266,6 +277,312 @@ def download_ladder_rendition(filename: str):
     if path.parent != OUTPUT_DIR.resolve() or not path.is_file():
         raise HTTPException(status_code=404, detail="Encoding ladder rendition not found.")
     return FileResponse(path, media_type="video/mp4", filename=filename)
+
+
+def _dash_player_html(package_id: str) -> str:
+    manifest_url = f"/encoding-ladder/dash/{package_id}/manifest.mpd"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DASH encoding ladder player</title>
+  <script src="/encoding-ladder/dash-player.js"></script>
+  <style>
+    body {{ font: 16px system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }}
+    video {{ width: 100%; background: #111; }}
+    button, select {{ font: inherit; margin: .4rem .3rem .4rem 0; padding: .45rem; }}
+    #events {{ height: 10rem; overflow: auto; white-space: pre-wrap; background: #f3f3f3; padding: .7rem; }}
+    #status {{ min-height: 1.5em; }}
+  </style>
+</head>
+<body>
+  <h1>DASH encoding ladder</h1>
+  <video id="video" controls playsinline></video>
+  <p>
+    <label for="quality">Quality:</label>
+    <select id="quality"><option value="auto">Auto (adaptive)</option></select>
+    <button id="record">Start recording</button>
+    <button id="download-log">Download quality log</button>
+    <a id="recording-download" hidden>Download recording</a>
+  </p>
+  <p id="status" role="status">Loading player…</p>
+  <h2>Quality changes</h2>
+  <pre id="events" aria-live="polite"></pre>
+  <script>
+    (async () => {{
+      const video = document.getElementById('video');
+      const quality = document.getElementById('quality');
+      const status = document.getElementById('status');
+      const eventList = document.getElementById('events');
+      const recordButton = document.getElementById('record');
+      const logButton = document.getElementById('download-log');
+      const recordingDownload = document.getElementById('recording-download');
+      if (!window.shaka) {{
+        status.textContent = 'Shaka Player could not load. Check the connection and reload this page.';
+        return;
+      }}
+      const player = new shaka.Player();
+      const changes = [];
+      let lastTrack = '';
+      let recorder;
+      let recordingChunks = [];
+
+      function currentTrack() {{
+        return player.getVariantTracks().find(track => track.active);
+      }}
+
+      function noteQualityChange(eventName) {{
+        const track = currentTrack();
+        if (!track) return;
+        const key = `${{track.id}}:${{track.bandwidth}}:${{track.width}}x${{track.height}}`;
+        if (key === lastTrack) return;
+        lastTrack = key;
+        const change = {{
+          elapsed_seconds: Number(video.currentTime.toFixed(3)),
+          timestamp: new Date().toISOString(),
+          resolution: `${{track.width}}x${{track.height}}`,
+          bandwidth_bps: track.bandwidth,
+          trigger: eventName
+        }};
+        changes.push(change);
+        eventList.textContent += `${{change.elapsed_seconds.toFixed(3)}}s — ${{change.resolution}}, ${{change.bandwidth_bps}} bit/s (${{eventName}})\\n`;
+        eventList.scrollTop = eventList.scrollHeight;
+        logButton.disabled = false;
+      }}
+
+      function updateQualityOptions() {{
+        const selected = quality.value;
+        quality.replaceChildren(new Option('Auto (adaptive)', 'auto'));
+        for (const track of player.getVariantTracks()) {{
+          quality.add(new Option(`${{track.height}}p · ${{Math.round(track.bandwidth / 1000)}} kb/s`, String(track.id)));
+        }}
+        quality.value = [...quality.options].some(option => option.value === selected) ? selected : 'auto';
+      }}
+
+      function download(data, type, filename) {{
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([data], {{type}}));
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }}
+
+      quality.addEventListener('change', () => {{
+        if (quality.value === 'auto') {{
+          player.configure({{abr: {{enabled: true}}}});
+          return;
+        }}
+        const track = player.getVariantTracks().find(item => String(item.id) === quality.value);
+        if (track) {{
+          player.configure({{abr: {{enabled: false}}}});
+          player.selectVariantTrack(track, true);
+        }}
+      }});
+      player.addEventListener('trackschanged', updateQualityOptions);
+      player.addEventListener('variantchanged', () => noteQualityChange('adaptation'));
+      player.addEventListener('adaptation', () => noteQualityChange('adaptation'));
+
+      logButton.disabled = true;
+      logButton.addEventListener('click', () => {{
+        download(JSON.stringify({{manifest: '{manifest_url}', changes}}, null, 2),
+          'application/json', 'quality-changes.json');
+      }});
+      recordButton.addEventListener('click', () => {{
+        if (recorder && recorder.state === 'recording') {{
+          recorder.stop();
+          recordButton.disabled = true;
+          recordButton.textContent = 'Saving recording…';
+          return;
+        }}
+        const capture = video.captureStream || video.mozCaptureStream;
+        if (!capture || !window.MediaRecorder) {{
+          status.textContent = 'This browser does not support playback recording.';
+          return;
+        }}
+        const stream = capture.call(video);
+        const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+          .find(type => MediaRecorder.isTypeSupported(type));
+        recorder = mimeType ? new MediaRecorder(stream, {{mimeType}}) : new MediaRecorder(stream);
+        recordingChunks = [];
+        recorder.ondataavailable = event => {{ if (event.data.size) recordingChunks.push(event.data); }};
+        recorder.onstop = () => {{
+          const blob = new Blob(recordingChunks, {{type: recorder.mimeType || 'video/webm'}});
+          recordingDownload.href = URL.createObjectURL(blob);
+          recordingDownload.download = 'dash-playback.webm';
+          recordingDownload.hidden = false;
+          recordButton.disabled = false;
+          recordButton.textContent = 'Start recording';
+          status.textContent = 'Recording ready to download. Download the quality log to match changes by playback time.';
+        }};
+        recorder.start(1000);
+        recordButton.textContent = 'Stop and save recording';
+        status.textContent = 'Recording playback. Quality changes are logged with playback timestamps.';
+      }});
+
+      try {{
+        await player.attach(video);
+        await player.load('{manifest_url}');
+        player.configure({{abr: {{enabled: true}}}});
+        updateQualityOptions();
+        noteQualityChange('initial');
+        status.textContent = 'Ready. Auto adapts to available bandwidth; choose a resolution to lock quality.';
+      }} catch (error) {{
+        status.textContent = `Player error: ${{error.message}}`;
+        console.error(error);
+      }}
+    }})();
+  </script>
+</body>
+</html>"""
+
+
+@router.post("/encoding-ladder/dash")
+def package_encoding_ladder_as_dash(ladder: dict = Body(...)):
+    """Package the JSON descriptor returned by /encoding-ladder as browser-friendly DASH."""
+    renditions = ladder.get("renditions")
+    if not isinstance(renditions, list) or len(renditions) != len(ENCODING_LADDER):
+        raise HTTPException(422, detail="Expected the four renditions from an encoding-ladder response.")
+    if any(not isinstance(item, dict) or not isinstance(item.get("name"), str) for item in renditions):
+        raise HTTPException(422, detail="Each encoding-ladder rendition must have a name.")
+
+    by_name = {item["name"]: item for item in renditions}
+    if len(by_name) != len(ENCODING_LADDER):
+        raise HTTPException(422, detail="Each encoding-ladder rendition must have a unique name.")
+
+    input_paths = []
+    for rendition in ENCODING_LADDER:
+        item = by_name.get(rendition.name)
+        if not item or any(
+            item.get(key) != expected
+            for key, expected in (
+                ("width", rendition.width),
+                ("height", rendition.height),
+                ("bitrate_kbps", rendition.bitrate_kbps),
+            )
+        ):
+            raise HTTPException(422, detail=f"Invalid {rendition.name} rendition metadata.")
+        filename = item.get("filename")
+        prefix = f"encoding_ladder_{rendition.name}_"
+        if (
+            not isinstance(filename, str)
+            or not filename.startswith(prefix)
+            or not filename.endswith(".mp4")
+            or len(filename) != len(prefix) + 32 + 4
+            or any(char not in "0123456789abcdef" for char in filename[len(prefix):-4])
+        ):
+            raise HTTPException(422, detail=f"Invalid filename for {rendition.name} rendition.")
+        path = (OUTPUT_DIR / filename).resolve()
+        if path.parent != OUTPUT_DIR.resolve() or not path.is_file():
+            raise HTTPException(404, detail=f"The {rendition.name} rendition file was not found.")
+        input_paths.append(path)
+
+    package_id = uuid.uuid4().hex
+    package_dir = OUTPUT_DIR / "dash" / package_id
+    manifest_path = package_dir / "manifest.mpd"
+
+    command = ["ffmpeg", "-hide_banner", "-y"]
+    for path in input_paths:
+        command += ["-i", str(path)]
+    for input_index in range(len(input_paths)):
+        command += ["-map", f"{input_index}:v:0"]
+    try:
+        first_probe = ffmpeg.probe(str(input_paths[0]))
+        has_audio = any(stream.get("codec_type") == "audio" for stream in first_probe.get("streams", []))
+        if has_audio:
+            command += ["-map", "0:a:0"]
+
+        command += [
+            "-c:v", "libx264",
+            "-preset", "veryfast",
+            "-threads", "2",
+            "-pix_fmt", "yuv420p",
+            "-g", str(VideoEncoder.frame_rate * DASH_SEGMENT_DURATION_SECONDS),
+            "-keyint_min", str(VideoEncoder.frame_rate * DASH_SEGMENT_DURATION_SECONDS),
+            "-sc_threshold", "0",
+        ]
+        for index, rendition in enumerate(ENCODING_LADDER):
+            bitrate = f"{rendition.bitrate_kbps}k"
+            command += [
+                f"-b:v:{index}", bitrate,
+                f"-maxrate:v:{index}", bitrate,
+                f"-bufsize:v:{index}", f"{rendition.bitrate_kbps * 2}k",
+            ]
+        if has_audio:
+            command += ["-c:a", "aac", "-b:a", "128k"]
+
+        adaptation_sets = "id=0,streams=v"
+        if has_audio:
+            adaptation_sets += " id=1,streams=a"
+        command += [
+            "-f", "dash",
+            "-seg_duration", str(DASH_SEGMENT_DURATION_SECONDS),
+            "-use_template", "1",
+            "-use_timeline", "1",
+            "-init_seg_name", "init-$RepresentationID$.m4s",
+            "-media_seg_name", "chunk-$RepresentationID$-$Number%05d$.m4s",
+            "-adaptation_sets", adaptation_sets,
+            str(manifest_path),
+        ]
+        package_dir.mkdir(parents=True, exist_ok=False)
+        subprocess.run(
+            command,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=DASH_PACKAGING_TIMEOUT_SECONDS,
+        )
+        if not manifest_path.is_file():
+            raise RuntimeError("FFmpeg completed without creating the DASH manifest.")
+    except subprocess.TimeoutExpired as exc:
+        shutil.rmtree(package_dir, ignore_errors=True)
+        raise HTTPException(504, detail="DASH packaging exceeded its time limit.") from exc
+    except (ffmpeg.Error, subprocess.CalledProcessError, OSError, RuntimeError) as exc:
+        shutil.rmtree(package_dir, ignore_errors=True)
+        detail = getattr(exc, "stderr", None)
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        raise HTTPException(
+            422, detail=(detail or "FFmpeg could not package the DASH ladder.")[-3000:]
+        ) from exc
+
+    return {
+        "manifest_url": f"/encoding-ladder/dash/{package_id}/manifest.mpd",
+        "player_url": f"/encoding-ladder/dash/{package_id}/player",
+        "rendition_count": len(ENCODING_LADDER),
+        "video_codec": "h264",
+        "segment_duration_seconds": DASH_SEGMENT_DURATION_SECONDS,
+    }
+
+
+@router.get("/encoding-ladder/dash/{package_id}/player", response_class=HTMLResponse)
+def play_dash_ladder(package_id: str):
+    if len(package_id) != 32 or any(char not in "0123456789abcdef" for char in package_id):
+        raise HTTPException(404, detail="DASH package not found.")
+    package_dir = (OUTPUT_DIR / "dash" / package_id).resolve()
+    if package_dir.parent != (OUTPUT_DIR / "dash").resolve() or not (package_dir / "manifest.mpd").is_file():
+        raise HTTPException(404, detail="DASH package not found.")
+    return HTMLResponse(_dash_player_html(package_id))
+
+
+@router.get("/encoding-ladder/dash/{package_id}/{asset_name}")
+def get_dash_asset(package_id: str, asset_name: str):
+    if (
+        len(package_id) != 32
+        or any(char not in "0123456789abcdef" for char in package_id)
+        or Path(asset_name).name != asset_name
+    ):
+        raise HTTPException(404, detail="DASH asset not found.")
+    package_dir = (OUTPUT_DIR / "dash" / package_id).resolve()
+    asset_path = (package_dir / asset_name).resolve()
+    if (
+        package_dir.parent != (OUTPUT_DIR / "dash").resolve()
+        or asset_path.parent != package_dir
+        or not asset_path.is_file()
+    ):
+        raise HTTPException(404, detail="DASH asset not found.")
+    media_type = "application/dash+xml" if asset_name.endswith(".mpd") else "video/iso.segment"
+    return FileResponse(asset_path, media_type=media_type)
 
 
 @router.get("/video-capabilities")

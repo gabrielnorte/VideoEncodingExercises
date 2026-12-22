@@ -6,6 +6,8 @@ Generated videos go to a temporary folder, not to outputs/.
 import json
 import shutil
 import subprocess
+import uuid
+import xml.etree.ElementTree as ET
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,7 +54,10 @@ def test_all_video_routes_are_registered():
     assert {"/resolution", "/chroma-subsample", "/package-bbb", "/track-counter",
             "/macroblocks-motion-vectors", "/yuv-histogram", "/video-info",
             "/encode-bbb", "/encoded-video/{filename}", "/video-capabilities",
-            "/convert-codec", "/compare-codecs"} <= paths
+            "/convert-codec", "/compare-codecs", "/encoding-ladder",
+            "/encoding-ladder/dash", "/encoding-ladder/dash/{package_id}/player",
+            "/encoding-ladder/dash/{package_id}/{asset_name}",
+            "/encoding-ladder/dash-player.js"} <= paths
     # the original Docker endpoints are still there
     assert {"/health", "/ffmpeg/version", "/image/resize", "/image/chroma",
             "/color/rgb-to-yuv", "/dwt/jpeg-battle"} <= paths
@@ -179,3 +184,66 @@ def test_compare_codecs_checks_libvmaf_and_encoder_support(clip):
 
 def test_convert_codec_rejects_unknown_codec(clip):
     assert _post("/convert-codec", clip, codec="mpeg2").status_code == 422
+
+
+def test_dash_packages_ladder_and_serves_player_and_quality_recording(clip):
+    renditions = []
+    third_seminar.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    ladder = {
+        "renditions": renditions,
+    }
+    for name, width, height, bitrate in (
+        ("1080p", 1920, 1080, 5000),
+        ("720p", 1280, 720, 2500),
+        ("480p", 854, 480, 1000),
+        ("360p", 640, 360, 600),
+    ):
+        filename = f"encoding_ladder_{name}_{uuid.uuid4().hex}.mp4"
+        shutil.copyfile(clip, third_seminar.OUTPUT_DIR / filename)
+        renditions.append({
+            "name": name,
+            "width": width,
+            "height": height,
+            "bitrate_kbps": bitrate,
+            "filename": filename,
+        })
+
+    response = client.post("/encoding-ladder/dash", json=ladder)
+    assert response.status_code == 200, response.text
+    package = response.json()
+    assert package["rendition_count"] == 4
+    assert package["video_codec"] == "h264"
+
+    manifest = client.get(package["manifest_url"])
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/dash+xml")
+    mpd = ET.fromstring(manifest.content)
+    namespace = {"dash": "urn:mpeg:dash:schema:mpd:2011"}
+    video_set = mpd.find(".//dash:AdaptationSet[@contentType='video']", namespace)
+    assert video_set is not None
+    assert len(video_set.findall("dash:Representation", namespace)) == 4
+    assert "avc1" in manifest.text
+
+    player = client.get(package["player_url"])
+    assert player.status_code == 200
+    assert "Auto (adaptive)" in player.text
+    assert "Start recording" in player.text
+    assert "quality-changes.json" in player.text
+    assert "elapsed_seconds" in player.text
+    player_library = client.get("/encoding-ladder/dash-player.js")
+    assert player_library.status_code == 200
+    assert player_library.headers["content-type"].startswith("application/javascript")
+    assert len(player_library.content) > 500_000
+
+
+def test_dash_rejects_untrusted_rendition_filename():
+    response = client.post("/encoding-ladder/dash", json={
+        "renditions": [{
+            "name": "1080p",
+            "width": 1920,
+            "height": 1080,
+            "bitrate_kbps": 5000,
+            "filename": "../secret.mp4",
+        }] * 4,
+    })
+    assert response.status_code == 422
