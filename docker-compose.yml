@@ -29,7 +29,7 @@ services:
     mem_limit: 1g
     cpus: 2
     pids_limit: 256
-    # Published on localhost only so you can curl it directly in ex5_shell.md.
+    # Published on localhost for the Exercise 5 guide at docs/exercises/practice-1/shell-scripts/ex5_shell.md.
     # The API does not need this: it reaches the service through the compose network.
     ports:
       - "127.0.0.1:8080:8080"

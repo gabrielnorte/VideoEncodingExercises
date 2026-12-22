@@ -4,6 +4,7 @@
 > *proposal* with the reasoning and the evidence behind it, so you can accept, adapt or reject each point.
 > `ex9_shell.md` contains the commands to verify the effect of every point **if you decide to apply it**
 > (it works for a "before" snapshot too, so you can compare).
+> The guide is now located at [`docs/exercises/practice-1/shell-scripts/ex9_shell.md`](../exercises/practice-1/shell-scripts/ex9_shell.md).
 >
 > This is a different file from `outputs/sem1/AI_REVIEW.md` (the Seminar 1 code review); it does not replace it.
 
@@ -243,7 +244,7 @@ source — slower builds and often *larger* images. `python:3.12-slim-bookworm` 
   into the image, and its content is part of the layer hash — local runs of pytest/uvicorn can invalidate cache layers
   that did not really change.
 * Context size (my `tar` estimate): current rules ≈ **1.76 MB**, of which ≈ **1.67 MB** is `docs/*.png`, `*.md`,
-  `architecture.mmd`, `prompts.md` — none of which any `COPY` uses. The code the Dockerfile actually needs is ≈ **100 KB**.
+  `docs/architecture/architecture.mmd`, `docs/ai/prompts.md` — none of which any `COPY` uses. The code the Dockerfile actually needs is ≈ **100 KB**.
 
 **Proposal** — a *deny-by-default* whitelist (Appendix C):
 
