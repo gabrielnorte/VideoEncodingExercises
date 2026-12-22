@@ -1,3 +1,4 @@
+import mimetypes
 import os
 import re
 import threading
@@ -18,40 +19,39 @@ _entries = []
 _lock = threading.Lock()
 
 
-def _filename_from_disposition(disposition: str | None, fallback: str) -> str:
-    if disposition:
-        match = re.search(r'filename="?([^";]+)"?', disposition)
-        if match:
-            return match.group(1)
-    return fallback
+def clean_history_storage() -> None:
+    for path in HISTORY_DIR.iterdir():
+        if path.is_file():
+            path.unlink()
 
 
-def _safe_filename(filename: str) -> str:
-    filename = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("._")
-    return filename[:180] or "processed-output"
+def _output_filename(workflow: str, media_type: str, created_at: datetime) -> str:
+    name = "-".join(part for part in workflow.strip("/").split("/") if part)
+    name = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-") or "processed-output"
+    extension = mimetypes.guess_extension(media_type) or ".bin"
+    if extension == ".jpe":
+        extension = ".jpg"
+    timestamp = created_at.strftime("%Y%m%dT%H%M%S%fZ")
+    return f"{name}_{timestamp}{extension}"
 
 
-def add_output(
+def _register_output(
     *,
     workflow: str,
-    content: bytes,
     media_type: str,
     filename: str,
-) -> dict | None:
-    if not content or not media_type.startswith(("video/", "image/")):
-        return None
-
-    entry_id = uuid.uuid4().hex
-    filename = _safe_filename(filename)
-    stored_path = HISTORY_DIR / f"{entry_id}_{filename}"
-    stored_path.write_bytes(content)
+    stored_path: Path,
+    size_bytes: int,
+    created_at: datetime,
+) -> dict:
+    entry_id = stored_path.stem.split("_", 1)[0]
     entry = {
         "id": entry_id,
         "workflow": workflow,
         "filename": filename,
         "media_type": media_type,
-        "size_bytes": len(content),
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "size_bytes": size_bytes,
+        "created_at": created_at.isoformat(),
         "download_url": f"/processing-history/{entry_id}/download",
     }
 
@@ -60,17 +60,55 @@ def add_output(
         removed = _entries[MAX_HISTORY_ENTRIES:]
         del _entries[MAX_HISTORY_ENTRIES:]
     for old in removed:
-        old_path = HISTORY_DIR / f"{old['id']}_{old['filename']}"
-        old_path.unlink(missing_ok=True)
+        (HISTORY_DIR / f"{old['id']}_{old['filename']}").unlink(missing_ok=True)
     return entry
 
 
-def remember_response(request, response) -> dict | None:
-    return add_output(
-        workflow=request.url.path,
-        content=response["body"],
-        media_type=response["media_type"],
-        filename=response["filename"],
+async def capture_output(workflow: str, media_type: str, body_iterator):
+    created_at = datetime.now(timezone.utc)
+    filename = _output_filename(workflow, media_type, created_at)
+    entry_id = uuid.uuid4().hex
+    stored_path = HISTORY_DIR / f"{entry_id}_{filename}"
+    size_bytes = 0
+
+    try:
+        with stored_path.open("wb") as output:
+            async for chunk in body_iterator:
+                output.write(chunk)
+                size_bytes += len(chunk)
+                yield chunk
+        if size_bytes:
+            _register_output(
+                workflow=workflow,
+                media_type=media_type,
+                filename=filename,
+                stored_path=stored_path,
+                size_bytes=size_bytes,
+                created_at=created_at,
+            )
+        else:
+            stored_path.unlink(missing_ok=True)
+    except BaseException:
+        stored_path.unlink(missing_ok=True)
+        raise
+
+
+def add_output(*, workflow: str, content: bytes, media_type: str) -> dict | None:
+    if not content or not media_type.startswith(("video/", "image/")):
+        return None
+
+    created_at = datetime.now(timezone.utc)
+    filename = _output_filename(workflow, media_type, created_at)
+    entry_id = uuid.uuid4().hex
+    stored_path = HISTORY_DIR / f"{entry_id}_{filename}"
+    stored_path.write_bytes(content)
+    return _register_output(
+        workflow=workflow,
+        media_type=media_type,
+        filename=filename,
+        stored_path=stored_path,
+        size_bytes=len(content),
+        created_at=created_at,
     )
 
 

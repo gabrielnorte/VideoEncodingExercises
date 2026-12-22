@@ -1,11 +1,11 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.history import capture_output, clean_history_storage, router as history_router
 from app.routers import color, dwt_battle, ffmpeg, health, image, jpeg
-from app.history import router as history_router, remember_response
 
 # Seminar 2 / 3 video endpoints (defined in second_seminar.py and third_seminar.py)
 from second_seminar import router as seminar2_router
@@ -14,30 +14,25 @@ from third_seminar import router as seminar3_router
 app = FastAPI(title="Practice 1")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+clean_history_storage()
 
 
 @app.middleware("http")
 async def record_processed_media(request: Request, call_next):
     response = await call_next(request)
     content_type = response.headers.get("content-type", "").lower()
-    if request.method == "POST" and content_type.startswith(("video/", "image/")):
-        body = b""
-        async for chunk in response.body_iterator:
-            body += chunk
+    if (
+        request.method == "POST"
+        and 200 <= response.status_code < 300
+        and content_type.startswith(("video/", "image/"))
+    ):
         media_type = content_type.split(";", 1)[0]
-        disposition = response.headers.get("content-disposition")
-        import re
-        match = re.search(r'filename="?([^";]+)"?', disposition or "")
-        filename = match.group(1) if match else f"processed-output-{response.status_code}"
-        remember_response(
-            request,
-            {"body": body, "media_type": media_type, "filename": filename},
-        )
-        return Response(
-            content=body,
+        headers = dict(response.headers)
+        return StreamingResponse(
+            capture_output(request.url.path, media_type, response.body_iterator),
             status_code=response.status_code,
-            headers=dict(response.headers),
-            media_type=media_type,
+            headers=headers,
+            background=response.background,
         )
     return response
 

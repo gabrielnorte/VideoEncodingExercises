@@ -28,6 +28,28 @@ def test_resize_returns_png_with_requested_size(stripes_png):
     assert img.format == "PNG" and img.size == (20, 10)
 
 
+def test_processed_image_is_streamed_into_history_with_png_name(stripes_png):
+    client.delete("/processing-history")
+    response = client.post(
+        "/image/resize",
+        files=_upload(stripes_png),
+        data={"width": 20, "height": 10},
+    )
+
+    assert response.status_code == 200
+    entries = client.get("/processing-history").json()["entries"]
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["workflow"] == "/image/resize"
+    assert entry["filename"].startswith("image-resize_")
+    assert entry["filename"].endswith(".png")
+    download = client.get(entry["download_url"])
+    assert download.status_code == 200
+    assert download.content == response.content
+
+    client.delete("/processing-history")
+
+
 def test_resize_can_upscale(stripes_png):
     r = client.post("/image/resize", files=_upload(stripes_png), data={"width": 200, "height": 100})
     assert _open(r).size == (200, 100)
