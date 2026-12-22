@@ -1,11 +1,13 @@
+import json
 import subprocess
+import threading
+import time
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 import ffmpeg
-import json
-import time
 from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
@@ -17,9 +19,12 @@ from second_seminar import (
     router as seminar2_router,
 )
 
-
 router = APIRouter()
 OUTPUT_DIR = OUTPUT_ROOT / "sem3"
+
+# A single-process lock: this API process runs only one ladder job at a time.
+ENCODING_LADDER_LOCK = threading.Lock()
+ENCODING_LADDER_TIMEOUT_SECONDS = 600
 
 CODEC_ARGS = {
     "vp8": ["-c:v", "libvpx", "-crf", "30", "-b:v", "0"],
@@ -34,6 +39,89 @@ CODEC_ENCODERS = {
     "h265": "libx265",
     "av1": "libsvtav1",
 }
+
+
+@dataclass(frozen=True)
+class LadderRendition:
+    name: str
+    width: int
+    height: int
+    bitrate_kbps: int
+
+
+ENCODING_LADDER = (
+    LadderRendition("1080p", 1920, 1080, 5000),
+    LadderRendition("720p", 1280, 720, 2500),
+    LadderRendition("480p", 854, 480, 1000),
+    LadderRendition("360p", 640, 360, 600),
+)
+
+
+class VideoEncoder:
+    frame_rate = 30
+    pixel_format = "yuv444p10le"
+
+    def codec_options(self, bitrate_kbps: int) -> list[str]:
+        raise NotImplementedError
+
+    def encode(self, source: Path, output: Path, rendition: LadderRendition) -> None:
+        width, height = rendition.width, rendition.height
+        scale_filter = (
+            f"scale={width}:{height}:force_original_aspect_ratio=decrease:"
+            f"force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+        )
+        command = [
+            "ffmpeg", "-hide_banner", "-y", "-i", str(source),
+            "-map", "0:v:0", "-map", "0:a?",
+            "-vf", scale_filter,
+            *self.codec_options(rendition.bitrate_kbps),
+            "-pix_fmt", self.pixel_format,
+            "-r", str(self.frame_rate), "-fps_mode", "cfr",
+            "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart", str(output),
+        ]
+        try:
+            subprocess.run(
+                command,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=ENCODING_LADDER_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            # subprocess.run terminates and waits for the FFmpeg child on timeout.
+            raise TimeoutError(
+                f"Encoding {rendition.name} exceeded "
+                f"{ENCODING_LADDER_TIMEOUT_SECONDS} seconds."
+            ) from exc
+
+
+class HEVC10BitEncoder(VideoEncoder):
+    def codec_options(self, bitrate_kbps: int) -> list[str]:
+        bitrate = f"{bitrate_kbps}k"
+        return [
+            "-c:v", "libx265",
+            "-preset", "veryfast",
+            "-threads", "2",
+            "-x265-params", "pools=2:frame-threads=1",
+            "-b:v", bitrate,
+            "-maxrate", bitrate,
+            "-bufsize", f"{bitrate_kbps * 2}k",
+        ]
+
+
+class EncodingLadderGenerator:
+    def __init__(self, encoder: VideoEncoder):
+        self.encoder = encoder
+
+    def generate(
+        self,
+        source: Path,
+        renditions: tuple[LadderRendition, ...],
+        output_paths: list[Path],
+    ) -> None:
+        for rendition, output in zip(renditions, output_paths):
+            self.encoder.encode(source, output, rendition)
 
 
 def _ffmpeg_capabilities() -> dict:
@@ -77,10 +165,15 @@ def _ffmpeg_capabilities() -> dict:
     }
     return {
         "version": version_result.stdout.splitlines()[0] if version_result.stdout else "unknown",
-        "encoders": {name: name in encoders for name in sorted(
-            {"libx264", "aac", "libmp3lame", "ac3", *CODEC_ENCODERS.values()}
-        )},
-        "filters": {name: name in filters for name in ("codecview", "histogram", "libvmaf")},
+        "encoders": {
+            name: name in encoders
+            for name in sorted(
+                {"libx264", "aac", "libmp3lame", "ac3", *CODEC_ENCODERS.values()}
+            )
+        },
+        "filters": {
+            name: name in filters for name in ("codecview", "histogram", "libvmaf")
+        },
         "required_for_s2": required_s2,
         "optional_for_s3": optional_s3,
     }
@@ -90,7 +183,89 @@ def _require_codec_support(codec: str) -> None:
     capabilities = _ffmpeg_capabilities()
     encoder = CODEC_ENCODERS[codec]
     if not capabilities["encoders"].get(encoder, False):
-        raise HTTPException(503, detail=f"This FFmpeg build does not provide the {encoder} encoder.")
+        raise HTTPException(
+            503, detail=f"This FFmpeg build does not provide the {encoder} encoder."
+        )
+
+
+@router.post("/encoding-ladder")
+def encoding_ladder(file: UploadFile = File(...)):
+    """Create 30 fps HEVC renditions using 10-bit 4:4:4 video for each ladder size."""
+    if not ENCODING_LADDER_LOCK.acquire(blocking=False):
+        file.file.close()
+        raise HTTPException(
+            status_code=409,
+            detail="An encoding ladder job is already running. Try again later.",
+        )
+
+    input_path = None
+    output_paths = [
+        OUTPUT_DIR / f"encoding_ladder_{rendition.name}_{uuid.uuid4().hex}.mp4"
+        for rendition in ENCODING_LADDER
+    ]
+    succeeded = False
+    try:
+        _require_codec_support("h265")
+        input_path = _save_upload(file)
+        _video_stream(ffmpeg.probe(str(input_path)))
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+        generator = EncodingLadderGenerator(HEVC10BitEncoder())
+        generator.generate(input_path, ENCODING_LADDER, output_paths)
+
+        response = {
+            "codec": "hevc",
+            "frame_rate_fps": VideoEncoder.frame_rate,
+            "pixel_format": VideoEncoder.pixel_format,
+            "bit_depth": 10,
+            "chroma_subsampling": "4:4:4",
+            "renditions": [
+                {
+                    "name": rendition.name,
+                    "width": rendition.width,
+                    "height": rendition.height,
+                    "bitrate_kbps": rendition.bitrate_kbps,
+                    "frame_rate_fps": VideoEncoder.frame_rate,
+                    "filename": output.name,
+                    "download_url": f"/encoding-ladder/{output.name}",
+                }
+                for rendition, output in zip(ENCODING_LADDER, output_paths)
+            ],
+        }
+        succeeded = True
+        return response
+
+    except HTTPException:
+        raise
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except (ffmpeg.Error, subprocess.CalledProcessError, OSError) as exc:
+        detail = getattr(exc, "stderr", None)
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        raise HTTPException(
+            status_code=422,
+            detail=(detail or "FFmpeg could not generate the encoding ladder.")[-3000:],
+        ) from exc
+    finally:
+        if not succeeded:
+            for output in output_paths:
+                output.unlink(missing_ok=True)
+        if input_path:
+            input_path.unlink(missing_ok=True)
+        file.file.close()
+        ENCODING_LADDER_LOCK.release()
+
+
+@router.get("/encoding-ladder/{filename}")
+def download_ladder_rendition(filename: str):
+    """Download a rendition produced by the encoding-ladder endpoint."""
+    if Path(filename).name != filename or not filename.endswith(".mp4"):
+        raise HTTPException(status_code=404, detail="Encoding ladder rendition not found.")
+    path = (OUTPUT_DIR / filename).resolve()
+    if path.parent != OUTPUT_DIR.resolve() or not path.is_file():
+        raise HTTPException(status_code=404, detail="Encoding ladder rendition not found.")
+    return FileResponse(path, media_type="video/mp4", filename=filename)
 
 
 @router.get("/video-capabilities")
@@ -106,7 +281,6 @@ def convert_codec(
 ):
     input_path = None
     output_path = None
-
     try:
         _require_codec_support(codec)
         input_path = _save_upload(file)
@@ -128,12 +302,10 @@ def convert_codec(
             "-c:a", "aac",
             "-b:a", "128k",
         ]
-
         if container == "matroska":
             command += ["-f", "matroska"]
         else:
             command += ["-movflags", "+faststart"]
-
         command.append(str(output_path))
 
         subprocess.run(command, check=True, capture_output=True, text=True)
@@ -144,14 +316,13 @@ def convert_codec(
                 media_type="video/x-matroska",
                 filename="converted_vp8.mkv",
             )
-
         return _file_response(output_path, f"converted_{codec}.mp4")
 
     except HTTPException:
         if output_path:
             output_path.unlink(missing_ok=True)
         raise
-    except (ffmpeg.Error, subprocess.CalledProcessError) as exc:
+    except (ffmpeg.Error, subprocess.CalledProcessError, OSError) as exc:
         if output_path:
             output_path.unlink(missing_ok=True)
         raise HTTPException(
@@ -162,6 +333,7 @@ def convert_codec(
         if input_path:
             input_path.unlink(missing_ok=True)
         file.file.close()
+
 
 @router.post("/compare-codecs")
 def compare_codecs(
@@ -174,7 +346,6 @@ def compare_codecs(
     input_path = None
     results = []
     generated_paths = []
-
     try:
         capabilities = _ffmpeg_capabilities()
         missing_encoders = [
@@ -183,9 +354,14 @@ def compare_codecs(
             if not capabilities["encoders"].get(CODEC_ENCODERS[codec], False)
         ]
         if missing_encoders:
-            raise HTTPException(503, detail="Missing FFmpeg encoders: " + ", ".join(missing_encoders))
+            raise HTTPException(
+                503, detail="Missing FFmpeg encoders: " + ", ".join(missing_encoders)
+            )
         if not capabilities["filters"].get("libvmaf", False):
-            raise HTTPException(503, detail="This FFmpeg build does not provide the libvmaf filter required for codec comparison.")
+            raise HTTPException(
+                503,
+                detail="This FFmpeg build does not provide the libvmaf filter required for codec comparison.",
+            )
 
         input_path = _save_upload(file)
         _video_stream(ffmpeg.probe(str(input_path)))
@@ -194,9 +370,7 @@ def compare_codecs(
         for codec, video_args in CODEC_ARGS.items():
             container = "matroska" if codec == "vp8" else "mp4"
             extension = "mkv" if codec == "vp8" else "mp4"
-            output_path = OUTPUT_DIR / (
-                f"comparison_{codec}_{uuid.uuid4().hex}.{extension}"
-            )
+            output_path = OUTPUT_DIR / f"comparison_{codec}_{uuid.uuid4().hex}.{extension}"
             vmaf_log = OUTPUT_DIR / f"{output_path.stem}_vmaf.json"
             generated_paths.extend((output_path, vmaf_log))
 
@@ -211,19 +385,17 @@ def compare_codecs(
                 "-c:a", "aac",
                 "-b:a", "128k",
             ]
-
             if container == "matroska":
                 command += ["-f", "matroska"]
             else:
                 command += ["-movflags", "+faststart"]
-
             command.append(str(output_path))
 
             start = time.perf_counter()
             subprocess.run(command, check=True, capture_output=True, text=True)
             encode_seconds = time.perf_counter() - start
 
-            # FFmpeg's libvmaf filter expects distorted first, reference second.
+            # libvmaf expects distorted first and reference second.
             vmaf_command = [
                 "ffmpeg", "-hide_banner", "-y",
                 "-i", str(input_path),
@@ -280,7 +452,7 @@ def compare_codecs(
         file.file.close()
 
 
-# `uvicorn third_seminar:app` still serves the seminar 2 + seminar 3 endpoints together.
+# `uvicorn third_seminar:app` serves seminar 2 + seminar 3 endpoints together.
 app = FastAPI()
 app.include_router(seminar2_router)
 app.include_router(router)
