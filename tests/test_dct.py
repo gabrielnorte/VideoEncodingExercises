@@ -16,6 +16,12 @@ def test_rle_single_value_and_empty():
     assert DCTTranslator.runlengthencoder([]) == []
 
 
+@pytest.mark.parametrize("data", [[1], [1, 0], [1, -1], [1, 1.5]])
+def test_rle_decoder_rejects_malformed_pairs(data):
+    with pytest.raises(ValueError):
+        DCTTranslator.runlengthdecoder(data)
+
+
 def test_zigzag_order_and_inverse(block):
     t = DCTTranslator(np.arange(64).reshape(8, 8), quality=50)
     flat = t.zigzag()
@@ -24,6 +30,9 @@ def test_zigzag_order_and_inverse(block):
 
     t.block = flat
     assert np.array_equal(np.asarray(t.inverse_zigzag()), np.arange(64).reshape(8, 8))
+    t.block = flat[:-1]
+    with pytest.raises(ValueError):
+        t.inverse_zigzag()
 
 
 def test_invalid_block_shape_raises():
