@@ -1,4 +1,6 @@
 import json
+import math
+import re
 import shutil
 import subprocess
 import threading
@@ -674,11 +676,8 @@ def compare_codecs(
             raise HTTPException(
                 503, detail="Missing FFmpeg encoders: " + ", ".join(missing_encoders)
             )
-        if not capabilities["filters"].get("libvmaf", False):
-            raise HTTPException(
-                503,
-                detail="This FFmpeg build does not provide the libvmaf filter required for codec comparison.",
-            )
+        use_vmaf = capabilities["filters"].get("libvmaf", False)
+        quality_metric = "vmaf" if use_vmaf else "psnr"
 
         input_path = _save_upload(file)
         _video_stream(ffmpeg.probe(str(input_path)))
@@ -713,38 +712,66 @@ def compare_codecs(
             encode_seconds = time.perf_counter() - start
 
             # libvmaf expects distorted first and reference second.
-            vmaf_command = [
-                "ffmpeg", "-hide_banner", "-y",
-                "-i", str(input_path),
-                "-i", str(output_path),
-                "-filter_complex",
-                (
-                    "[0:v]setpts=PTS-STARTPTS[reference];"
-                    "[1:v]setpts=PTS-STARTPTS[distorted];"
-                    f"[distorted][reference]libvmaf="
-                    f"log_fmt=json:log_path={vmaf_log}:n_threads=4"
-                ),
-                "-an", "-f", "null", "-",
-            ]
-            subprocess.run(
-                vmaf_command, check=True, capture_output=True, text=True
+            comparison_filter = (
+                "[0:v]setpts=PTS-STARTPTS[reference];"
+                "[1:v]setpts=PTS-STARTPTS[distorted];"
             )
+            if use_vmaf:
+                comparison_filter += (
+                    "[distorted][reference]"
+                    "libvmaf=model=path=/usr/local/share/libvmaf/vmaf_v0.6.1.json:"
+                    f"log_fmt=json:log_path={vmaf_log}:n_threads=4"
+                )
+                subprocess.run(
+                    [
+                        "ffmpeg", "-hide_banner", "-y",
+                        "-i", str(input_path), "-i", str(output_path),
+                        "-filter_complex", comparison_filter,
+                        "-an", "-f", "null", "-",
+                    ],
+                    check=True, capture_output=True, text=True,
+                )
+                with vmaf_log.open() as log_file:
+                    quality_score = json.load(log_file)["pooled_metrics"]["vmaf"]["mean"]
+            else:
+                comparison_filter += "[distorted][reference]psnr=stats_file=-"
+                measurement = subprocess.run(
+                    [
+                        "ffmpeg", "-hide_banner", "-y",
+                        "-i", str(input_path), "-i", str(output_path),
+                        "-filter_complex", comparison_filter,
+                        "-an", "-f", "null", "-",
+                    ],
+                    check=True, capture_output=True, text=True,
+                )
+                match = re.search(
+                    r"\baverage:(inf|[-+]?(?:\d+(?:\.\d*)?|\.\d+))",
+                    measurement.stderr,
+                )
+                if match is None:
+                    raise HTTPException(
+                        422, detail="FFmpeg completed without returning a PSNR summary."
+                    )
+                quality_score = float(match.group(1))
+                if not math.isfinite(quality_score):
+                    quality_score = None
 
-            with vmaf_log.open() as log_file:
-                vmaf_data = json.load(log_file)
-
-            results.append({
+            result = {
                 "codec": codec,
                 "container": container,
                 "output_file": output_path.name,
                 "file_size_bytes": output_path.stat().st_size,
                 "encoding_time_seconds": round(encode_seconds, 3),
-                "vmaf_mean": vmaf_data["pooled_metrics"]["vmaf"]["mean"],
-            })
+                "quality_metric": quality_metric,
+                "quality_score": quality_score,
+            }
+            result["vmaf_mean" if use_vmaf else "psnr_mean_db"] = quality_score
+            results.append(result)
             vmaf_log.unlink(missing_ok=True)
 
         return {
             "duration_seconds": duration_seconds,
+            "quality_metric": quality_metric,
             "outputs_directory": str(OUTPUT_DIR),
             "results": results,
         }

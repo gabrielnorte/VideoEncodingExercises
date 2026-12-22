@@ -1,4 +1,61 @@
-# ---------- base: system deps + Python deps + code ----------
+# ---------- ffmpeg-build: FFmpeg with libvmaf and the seminar codecs ----------
+FROM python:3.12-slim AS ffmpeg-build
+
+ARG FFMPEG_VERSION=7.1.1
+ARG VMAF_VERSION=v3.2.1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        curl \
+        libdav1d-dev \
+        libmp3lame-dev \
+        libsvtav1enc-dev \
+        libvpx-dev \
+        libx264-dev \
+        libx265-dev \
+        meson \
+        nasm \
+        ninja-build \
+        pkg-config \
+        yasm \
+        zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /tmp/vmaf /tmp/ffmpeg \
+    && curl -fsSL "https://github.com/Netflix/vmaf/archive/refs/tags/${VMAF_VERSION}.tar.gz" \
+        | tar -xz --strip-components=1 -C /tmp/vmaf \
+    && meson setup /tmp/vmaf/libvmaf/build /tmp/vmaf/libvmaf \
+        --buildtype release --default-library shared --libdir lib \
+    && ninja -C /tmp/vmaf/libvmaf/build \
+    && ninja -C /tmp/vmaf/libvmaf/build install \
+    && curl -fsSL "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n${FFMPEG_VERSION}.tar.gz" \
+        | tar -xz --strip-components=1 -C /tmp/ffmpeg \
+    && cd /tmp/ffmpeg \
+    && PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
+        --prefix=/usr/local \
+        --enable-gpl \
+        --enable-version3 \
+        --enable-shared \
+        --disable-static \
+        --disable-debug \
+        --enable-libvmaf \
+        --enable-libdav1d \
+        --enable-libx264 \
+        --enable-libx265 \
+        --enable-libvpx \
+        --enable-libsvtav1 \
+        --enable-libmp3lame \
+    && make -j2 \
+    && make install \
+    && ldconfig \
+    && rm -rf /tmp/vmaf /tmp/ffmpeg
+
+RUN mkdir -p /usr/local/share/libvmaf \
+    && curl -fsSL "https://raw.githubusercontent.com/Netflix/vmaf/${VMAF_VERSION}/model/vmaf_v0.6.1.json" \
+        -o /usr/local/share/libvmaf/vmaf_v0.6.1.json
+
+# ---------- base: runtime deps + Python deps + code ----------
 FROM python:3.12-slim AS base
 
 LABEL org.opencontainers.image.title="practice1-api" \
@@ -9,10 +66,18 @@ ENV PYTHONUNBUFFERED=1 \
     MPLBACKEND=Agg \
     MPLCONFIGDIR=/tmp/matplotlib
 
-# ffmpeg binary is required by services/color.py (ffmpeg-python wrapper)
+# Keep the codec libraries linked by the custom FFmpeg build available at runtime.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends \
+        libmp3lame-dev \
+        libdav1d-dev \
+        libsvtav1enc-dev \
+        libvpx-dev \
+        libx264-dev \
+        libx265-dev \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=ffmpeg-build /usr/local /usr/local
+RUN ldconfig
 
 WORKDIR /code
 
@@ -25,8 +90,7 @@ COPY scripts/check_ffmpeg_capabilities.py ./scripts/check_ffmpeg_capabilities.py
 # Seminar 2 / 3 video endpoints (imported by app/main.py)
 COPY second_seminar.py third_seminar.py ./
 
-# Fail the image build if any codec/filter required by the S2 exercises is absent.
-# Seminar 3 codec encoders and libvmaf are reported as optional capabilities at runtime.
+# Fail the image build if required seminar codecs, filters, or libvmaf are absent.
 RUN python scripts/check_ffmpeg_capabilities.py
 
 # ---------- test: adds pytest + the tests ----------

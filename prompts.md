@@ -137,4 +137,9 @@ With the provided zip, do the following:
 
 # P2 (all prompts in Github Agent (check Agents Tab))
 
-## Ex 5 (Justification)
+## Ex 5 
+```
+With the "main" branch, create an endpoint that generates an encoding ladder (1080p, 720p, 480p and 360p) with bit rates that include around 30fps and a bit depth big enough to get all color information. For this, reuse previous methods (inheritance and composition). All the changes should be made inside the third_seminar.py file
+```
+
+Justification: The chosen ladder uses the most common resolutions found in video playback scenarios (like Youtube or other platforms). As for the fps and bit depth, 30 fps is often a common standard, and 60 fps would lead to high processing times. The same applies for the color depth 

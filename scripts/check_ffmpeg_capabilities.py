@@ -1,4 +1,4 @@
-"""Fail a Docker image build if core Seminar 2 FFmpeg features are missing."""
+"""Fail a Docker image build if required FFmpeg features, including libvmaf, are missing."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def main() -> int:
     encoders = listed_features(["ffmpeg", "-hide_banner", "-encoders"], 1)
     filters = listed_features(["ffmpeg", "-hide_banner", "-filters"], 1, 2)
     required_encoders = {"libx264", "aac", "libmp3lame", "ac3"}
-    required_filters = {"codecview", "histogram"}
+    required_filters = {"codecview", "histogram", "libvmaf"}
     missing = sorted(required_encoders - encoders) + sorted(required_filters - filters)
 
     version = subprocess.run(
@@ -40,7 +40,6 @@ def main() -> int:
     print("Optional Seminar 3 encoders:")
     for encoder in sorted(optional_encoders):
         print(f"  {encoder}: {'available' if encoder in encoders else 'unavailable'}")
-    print(f"  libvmaf filter: {'available' if 'libvmaf' in filters else 'unavailable'}")
     return 0
 
 

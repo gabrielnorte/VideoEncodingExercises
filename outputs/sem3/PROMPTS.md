@@ -97,3 +97,10 @@ Files pasted by the user:
 Pasted text.txt at /Users/pepe/.codex/attachments/7e235708-1259-4e3b-8519-107a41e4c08d/Pasted text.txt
 Pasted text contains the user's request.
 ```
+
+## 11
+```
+With the "main" branch, create an endpoint that generates an encoding ladder (1080p, 720p, 480p and 360p) with bit rates that include around 30fps and a bit depth big enough to get all color information. For this, reuse previous methods (inheritance and composition). All the changes should be made inside the third_seminar.py file
+```
+
+## 12

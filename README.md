@@ -17,6 +17,11 @@ The video exercises from `second_seminar.py` and `third_seminar.py` are served b
 (`http://localhost:8000/docs`) under **seminar 2 - video** and **seminar 3 - codecs**. All of them take a
 multipart `file` upload.
 
+The browser dashboard is served by the API at `http://localhost:8000/`. It provides a GUI for the video,
+codec, ladder/DASH, image, color, JPEG, and DWT endpoints without adding a separate frontend service.
+Video and image uploads show transfer progress; after upload, an indeterminate indicator is used while
+FFmpeg works because the existing synchronous processing endpoints do not expose encoding progress.
+
 | Exercise | Endpoint | Returns |
 |---|---|---|
 | Resolution change | `POST /resolution` (`width`, `height`) | video + `X-FFprobe-JSON` header |
@@ -30,7 +35,7 @@ multipart `file` upload.
 | Download GOP-encoded video | `GET /encoded-video/{filename}` | MP4 video |
 | FFmpeg capabilities | `GET /video-capabilities` | JSON showing encoders and filters available in the API container |
 | Codec conversion (VP8, VP9, H.265, AV1) | `POST /convert-codec` | video (when its encoder is available) |
-| Codec comparison (size, time, VMAF) | `POST /compare-codecs` | JSON (requires all four encoders and the `libvmaf` filter) |
+| Codec comparison (size, time, quality) | `POST /compare-codecs` | JSON (uses VMAF when available, otherwise PSNR; requires all four encoders) |
 
 Example: `curl -F file=@media/BigBuckBunny_320x180.mp4 http://localhost:8000/track-counter`
 
@@ -44,10 +49,10 @@ The GOP endpoint returns `encoded_video_url`; retrieve the encoded MP4 with `cur
 http://localhost:8000<encoded_video_url>`. The download route only accepts generated filenames from the Seminar 2 output directory.
 
 Check the FFmpeg binary inside the running API container with `curl -sS http://localhost:8000/video-capabilities`. The
-Docker build fails if a core S2 encoder (`libx264`, AAC, `libmp3lame`, AC-3) or filter (`codecview`, `histogram`) is
-missing. The VP8/VP9/H.265/AV1 encoders and `libvmaf` are reported as optional S3 capabilities. `/convert-codec`
-returns HTTP 503 when its selected encoder is unavailable; `/compare-codecs` returns HTTP 503 unless all four
-encoders and `libvmaf` are present. This prevents an unavailable FFmpeg feature from failing later as an opaque 422.
+The API image builds a pinned FFmpeg with `libvmaf` and the VP8/VP9/H.265/AV1 encoders; the Docker build fails
+if a core S2 feature or the VMAF filter is missing. `/convert-codec` returns HTTP 503 if its selected encoder is
+unavailable, and `/compare-codecs` uses PSNR as a fallback only when running against a custom FFmpeg build that
+lacks VMAF. In the Docker image, codec comparisons use VMAF.
 
 The generated videos are written to `/code/outputs/sem2` and `/code/outputs/sem3` inside the API container, which
 is a named volume (`video_outputs`) because the container's root filesystem is read-only. Copy them to the host with
@@ -519,3 +524,6 @@ python scripts/seminar1_demo.py
 ```
 
 The script writes its generated files under `outputs/sem1/`. The containerized API workflow does not require running this demonstration script first.
+
+# Opening Frontend
+Initialize docker with `docker compose up --build` and open http://localhost:8000/. If the docker container is properly initialized, this will direct the user to the actual front end

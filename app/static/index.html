@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151c">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231a2fc0'/%3E%3Cpath d='m12 8 13 8-13 8z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <title>Video Encoding Studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Video Encoding Studio home">
+      <span class="brand-icon" aria-hidden="true">▶</span>
+      <span>Video Encoding <strong>Studio</strong></span>
+    </a>
+    <nav class="top-actions" aria-label="API links">
+      <span id="api-status" class="status-pill"><span class="status-dot"></span>Connecting…</span>
+      <a class="quiet-link" href="/docs" target="_blank" rel="noreferrer">API docs ↗</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p class="eyebrow">FASTAPI · FFMPEG</p>
+      <h1>Your media, <span>re-encoded.</span></h1>
+      <p class="intro-copy">Upload a video or image, choose a processing workflow, and inspect the result without leaving your browser.</p>
+    </section>
+
+    <section class="workspace" aria-label="Media processing workspace">
+      <div class="workspace-main">
+        <div class="tabs" role="tablist" aria-label="Media type">
+          <button class="tab active" id="video-tab" role="tab" aria-selected="true" aria-controls="video-panel">Video</button>
+          <button class="tab" id="image-tab" role="tab" aria-selected="false" aria-controls="image-panel">Images &amp; analysis</button>
+        </div>
+
+        <section id="video-panel" class="panel" role="tabpanel" aria-labelledby="video-tab">
+          <form id="video-form">
+            <label class="field-label" for="video-file">Source video</label>
+            <label class="dropzone" for="video-file">
+              <span class="drop-icon" aria-hidden="true">↑</span>
+              <span><strong>Choose a video</strong> or drop it here</span>
+              <small>MP4, MOV, WebM, MKV and other FFmpeg-readable formats</small>
+              <input id="video-file" name="file" type="file" accept="video/*,.mkv,.avi,.m4v" required>
+            </label>
+            <p id="video-filename" class="file-note">No video selected</p>
+
+            <label class="field-label" for="video-action">Processing workflow</label>
+            <select id="video-action" class="control"></select>
+            <div id="video-fields" class="dynamic-fields"></div>
+            <div class="button-row">
+              <button id="run-video" class="button primary" type="submit">Process video <span aria-hidden="true">→</span></button>
+              <button id="build-dash" class="button secondary" type="button" disabled>Package last ladder as DASH</button>
+            </div>
+          </form>
+
+          <div id="video-progress" class="progress-area" hidden aria-live="polite">
+            <div class="progress-heading"><span id="video-progress-label">Preparing upload…</span><span id="video-progress-value"></span></div>
+            <div class="progress-track"><div id="video-progress-bar" class="progress-bar"></div></div>
+            <p class="hint">Upload progress is measured. Once uploaded, FFmpeg processes synchronously; the API does not report encoding percentage.</p>
+          </div>
+          <div id="video-error" class="error-message" role="alert" hidden></div>
+        </section>
+
+        <section id="image-panel" class="panel" role="tabpanel" aria-labelledby="image-tab" hidden>
+          <form id="image-form">
+            <label class="field-label" for="image-file">Source image</label>
+            <label class="dropzone compact-dropzone" for="image-file">
+              <span class="drop-icon" aria-hidden="true">↑</span>
+              <span><strong>Choose an image</strong></span>
+              <small>PNG, JPEG, WebP and other supported formats</small>
+              <input id="image-file" name="file" type="file" accept="image/*" required>
+            </label>
+            <p id="image-filename" class="file-note">No image selected</p>
+
+            <label class="field-label" for="image-action">Image workflow</label>
+            <select id="image-action" class="control">
+              <option value="resize">Resize with FFmpeg</option>
+              <option value="chroma">Chroma subsampling</option>
+              <option value="jpeg">Mini-JPEG encode</option>
+              <option value="dwt">DWT / JPEG vs JPEG 2000 battle</option>
+            </select>
+            <div id="image-fields" class="dynamic-fields"></div>
+            <button class="button primary" type="submit">Process image <span aria-hidden="true">→</span></button>
+          </form>
+          <div id="image-progress" class="progress-area" hidden aria-live="polite">
+            <div class="progress-heading"><span id="image-progress-label">Preparing upload…</span><span id="image-progress-value"></span></div>
+            <div class="progress-track"><div id="image-progress-bar" class="progress-bar"></div></div>
+          </div>
+          <div id="image-error" class="error-message" role="alert" hidden></div>
+        </section>
+      </div>
+
+      <aside class="result-card" aria-label="Processing result">
+        <div class="result-heading">
+          <div><p class="eyebrow">OUTPUT</p><h2 id="result-title">Ready when you are</h2></div>
+          <span id="result-kind" class="result-kind">PREVIEW</span>
+        </div>
+        <div id="empty-state" class="empty-state">
+          <span class="empty-glyph" aria-hidden="true">◈</span>
+          <p>Your processed media and analysis will appear here.</p>
+        </div>
+        <video id="result-video" controls playsinline hidden></video>
+        <img id="result-image" alt="Processed image preview" hidden>
+        <div id="dwt-subbands" class="dwt-subbands" hidden></div>
+        <div id="result-controls" class="result-controls" hidden></div>
+        <pre id="result-json" class="result-json" hidden></pre>
+        <div id="result-meta" class="result-meta" hidden></div>
+      </aside>
+    </section>
+
+    <section class="utility-grid" aria-label="API status tools">
+      <article class="utility-card">
+        <div><span class="utility-icon">⌁</span><div><h3>FFmpeg service</h3><p id="ffmpeg-version">Checking service version…</p></div></div>
+        <button id="refresh-version" class="icon-button" type="button" aria-label="Refresh FFmpeg version">↻</button>
+      </article>
+      <article class="utility-card">
+        <div><span class="utility-icon">⌘</span><div><h3>Encoder capabilities</h3><p id="capability-summary">Loading API capabilities…</p></div></div>
+        <button id="refresh-capabilities" class="icon-button" type="button" aria-label="Refresh encoder capabilities">↻</button>
+      </article>
+    </section>
+
+    <section class="pixel-tool">
+      <div>
+        <p class="eyebrow">COLOR UTILITY</p>
+        <h2>RGB to YUV</h2>
+        <p>Convert a pixel using BT.601 limited-range values.</p>
+      </div>
+      <form id="color-form" class="color-form">
+        <label>R <input class="control" name="r" type="number" min="0" max="255" value="86" required></label>
+        <label>G <input class="control" name="g" type="number" min="0" max="255" value="156" required></label>
+        <label>B <input class="control" name="b" type="number" min="0" max="255" value="214" required></label>
+        <button class="button secondary" type="submit">Convert</button>
+      </form>
+    </section>
+
+    <footer><span>Video Encoding Studio</span><span>Powered by your local FastAPI + FFmpeg services</span></footer>
+  </main>
+</body>
+</html>

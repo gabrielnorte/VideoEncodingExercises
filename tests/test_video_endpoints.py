@@ -151,6 +151,7 @@ def test_video_capabilities_reports_core_and_optional_features():
     assert r.status_code == 200
     body = r.json()
     assert all(body["required_for_s2"].values())
+    assert body["optional_for_s3"]["libvmaf"]
     assert set(body["optional_for_s3"]) == {"vp8", "vp9", "h265", "av1", "libvmaf"}
 
 
@@ -173,10 +174,14 @@ def test_compare_codecs_checks_libvmaf_and_encoder_support(clip):
         capabilities["optional_for_s3"][name]
         for name in ("vp8", "vp9", "h265", "av1")
     )
-    if all_codecs and capabilities["optional_for_s3"]["libvmaf"]:
+    if all_codecs:
         r = _post("/compare-codecs", clip, duration_seconds=1)
-        assert r.status_code == 200
-        assert len(r.json()["results"]) == 4
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert len(body["results"]) == 4
+        expected_metric = "vmaf" if capabilities["optional_for_s3"]["libvmaf"] else "psnr"
+        assert body["quality_metric"] == expected_metric
+        assert all(result["quality_metric"] == expected_metric for result in body["results"])
     else:
         r = _post("/compare-codecs", clip, duration_seconds=1)
         assert r.status_code == 503
