@@ -77,6 +77,58 @@ let mediaObjectUrl = null;
 let imageObjectUrl = null;
 let capabilities = null;
 
+function formatHistorySize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function refreshHistory() {
+  try {
+    const response = await fetch("/processing-history");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not load history");
+    const entries = data.entries || [];
+    const list = $("#history-list");
+    const empty = $("#history-empty");
+    const clear = $("#clear-history");
+    list.replaceChildren();
+    empty.hidden = entries.length > 0;
+    clear.disabled = entries.length === 0;
+    for (const entry of entries) {
+      const item = document.createElement("article");
+      item.className = "history-entry";
+      const info = document.createElement("div");
+      info.className = "history-entry-info";
+      const name = document.createElement("strong");
+      name.className = "history-entry-name";
+      name.textContent = entry.filename;
+      const meta = document.createElement("span");
+      meta.className = "history-entry-meta";
+      const when = new Date(entry.created_at);
+      meta.textContent = `${entry.workflow} · ${formatHistorySize(entry.size_bytes)} · ${when.toLocaleString()}`;
+      info.append(name, meta);
+      const download = setDownloadLink(entry.download_url, entry.filename, "Download");
+      download.removeAttribute("target");
+      download.removeAttribute("rel");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "history-delete";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Delete ${entry.filename}`);
+      remove.addEventListener("click", async () => {
+        await fetch(`/processing-history/${entry.id}`, { method: "DELETE" });
+        refreshHistory();
+      });
+      item.append(info, download, remove);
+      list.append(item);
+    }
+  } catch (error) {
+    $("#history-empty").hidden = false;
+    $("#history-empty").textContent = error.message;
+  }
+}
+
 function fieldControl(field) {
   const label = document.createElement("label");
   label.textContent = field.label;
@@ -300,6 +352,7 @@ function postUpload(prefix, endpoint, formData, title, expected = "auto") {
       resetResult("Request failed");
       return;
     }
+    refreshHistory();
     try {
       if (contentType.includes("application/json") || contentType.includes("text/json")) {
         const data = JSON.parse(await xhr.response.text());
@@ -369,12 +422,34 @@ for (const [tabId, panelId, otherTabId, otherPanelId] of [
   ["image-tab", "image-panel", "video-tab", "video-panel"],
 ]) {
   $(`#${tabId}`).addEventListener("click", () => {
-    $(`#${tabId}`).classList.add("active");
-    $(`#${tabId}`).setAttribute("aria-selected", "true");
-    $(`#${otherTabId}`).classList.remove("active");
-    $(`#${otherTabId}`).setAttribute("aria-selected", "false");
-    $(`#${panelId}`).hidden = false;
-    $(`#${otherPanelId}`).hidden = true;
+    for (const [id, panel] of [
+      ["video-tab", "video-panel"],
+      ["image-tab", "image-panel"],
+      ["history-tab", "history-panel"],
+    ]) {
+      const active = id === tabId;
+      $(`#${id}`).classList.toggle("active", active);
+      $(`#${id}`).setAttribute("aria-selected", String(active));
+      $(`#${panel}`).hidden = !active;
+    }
+  });
+}
+
+for (const [tabId, panelId] of [
+  ["history-tab", "history-panel"],
+]) {
+  $(`#${tabId}`).addEventListener("click", () => {
+    for (const [id, panel] of [
+      ["video-tab", "video-panel"],
+      ["image-tab", "image-panel"],
+      ["history-tab", "history-panel"],
+    ]) {
+      const active = id === tabId;
+      $(`#${id}`).classList.toggle("active", active);
+      $(`#${id}`).setAttribute("aria-selected", String(active));
+      $(`#${panel}`).hidden = !active;
+    }
+    refreshHistory();
   });
 }
 
@@ -542,6 +617,11 @@ async function loadCapabilities() {
 
 $("#refresh-version").addEventListener("click", loadVersion);
 $("#refresh-capabilities").addEventListener("click", loadCapabilities);
+$("#clear-history").addEventListener("click", async () => {
+  await fetch("/processing-history", { method: "DELETE" });
+  refreshHistory();
+});
 loadStatus();
 loadVersion();
 loadCapabilities();
+refreshHistory();
