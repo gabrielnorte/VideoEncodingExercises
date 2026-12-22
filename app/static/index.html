@@ -33,6 +33,7 @@
         <div class="tabs" role="tablist" aria-label="Media type">
           <button class="tab active" id="video-tab" role="tab" aria-selected="true" aria-controls="video-panel">Video</button>
           <button class="tab" id="image-tab" role="tab" aria-selected="false" aria-controls="image-panel">Images &amp; analysis</button>
+          <button class="tab" id="history-tab" role="tab" aria-selected="false" aria-controls="history-panel">History</button>
         </div>
 
         <section id="video-panel" class="panel" role="tabpanel" aria-labelledby="video-tab">
@@ -89,6 +90,18 @@
             <div class="progress-track"><div id="image-progress-bar" class="progress-bar"></div></div>
           </div>
           <div id="image-error" class="error-message" role="alert" hidden></div>
+        </section>
+
+        <section id="history-panel" class="panel" role="tabpanel" aria-labelledby="history-tab" hidden>
+          <div class="history-heading">
+            <div>
+              <p class="eyebrow">LAST 15 OUTPUTS</p>
+              <h2>Processing history</h2>
+            </div>
+            <button id="clear-history" class="button secondary" type="button" disabled>Clear history</button>
+          </div>
+          <div id="history-empty" class="history-empty">No generated outputs yet.</div>
+          <div id="history-list" class="history-list"></div>
         </section>
       </div>
 

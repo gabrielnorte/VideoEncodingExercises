@@ -45,3 +45,4 @@ htmlcov/
 *.key
 
 # NOTE: outputs/ is intentionally NOT ignored: the seminar and exercise outputs are tracked.
+outputs/history/
